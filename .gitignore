@@ -26,3 +26,7 @@ app/test-*.mjs
 
 # Previous data (contains real volunteer info)
 PreviousData/
+
+# Claude Code settings (user-specific permissions)
+.claude/
+

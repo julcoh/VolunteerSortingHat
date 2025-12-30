@@ -1,58 +1,22 @@
 import type { Shift, Volunteer, Settings, SolverResult, Assignment } from '../../types';
+import highsLoader, { type Highs } from 'highs';
 
-// HiGHS solver interface
-interface HighsSolver {
-  solve: (problem: string) => {
-    Status: string;
-    Columns: Record<string, { Primal?: number }>;
-  };
-}
+// Cache the solver instance - the npm package handles WASM properly
+let cachedHighs: Highs | null = null;
+let loadingPromise: Promise<Highs> | null = null;
 
-// Track if script is loaded (but create fresh solver instances)
-let scriptLoaded = false;
-let scriptLoadingPromise: Promise<void> | null = null;
+// Load HiGHS using the npm package
+async function loadHighs(): Promise<Highs> {
+  if (cachedHighs) return cachedHighs;
+  if (loadingPromise) return loadingPromise;
 
-// Load HiGHS from CDN - creates a fresh instance each time to avoid WASM state corruption
-async function loadHighs(): Promise<HighsSolver> {
-  const CDN_BASE = 'https://lovasoa.github.io/highs-js';
+  loadingPromise = (async () => {
+    const highs = await highsLoader();
+    cachedHighs = highs;
+    return highs;
+  })();
 
-  // Load the script once
-  if (!scriptLoaded && !scriptLoadingPromise) {
-    scriptLoadingPromise = new Promise<void>((resolve, reject) => {
-      // Check if already loaded
-      if ((window as unknown as Record<string, unknown>).highs_loader) {
-        scriptLoaded = true;
-        resolve();
-        return;
-      }
-
-      const script = document.createElement('script');
-      script.src = `${CDN_BASE}/highs.js`;
-      script.onload = () => {
-        scriptLoaded = true;
-        resolve();
-      };
-      script.onerror = () => reject(new Error('Failed to load HiGHS from CDN'));
-      document.head.appendChild(script);
-    });
-  }
-
-  if (scriptLoadingPromise) {
-    await scriptLoadingPromise;
-  }
-
-  // The CDN script exports 'Module' (Emscripten pattern)
-  const Module = (window as unknown as Record<string, unknown>).Module;
-  if (typeof Module !== 'function') {
-    throw new Error('HiGHS Module not found on window after script load');
-  }
-
-  // Create a fresh solver instance each time to avoid WASM state corruption
-  const solver = await (Module as (opts: { locateFile: (f: string) => string }) => Promise<HighsSolver>)({
-    locateFile: (file: string) => `${CDN_BASE}/${file}`
-  });
-
-  return solver;
+  return loadingPromise;
 }
 
 // Random number generator with seed

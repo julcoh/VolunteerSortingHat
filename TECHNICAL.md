@@ -117,6 +117,29 @@ interface Volunteer {
 Settings are auto-detected from the data (see `feasibilityChecker.ts`) and
 adjustable in the Review UI; the original's Settings sheet is gone.
 
+**The band is also the workload-fairness guarantee.** Constraints 2a/2b bound
+each volunteer's assigned hours to `[effectiveMin, effectiveMin + maxOver]`,
+where `effectiveMin = max(0, minPoints - preAssignedHours)`. Because every
+volunteer shares the same `maxOver`, the maximum gap in **total commitment**
+(assigned + pre-assigned) between any two volunteers is exactly `maxOver` -
+1.5 hours by default. This is a hard linear constraint, not an objective: the
+solver cannot trade it away, only report the model infeasible.
+
+Note what is and is not equalised:
+
+- **Total commitment** is bounded by `maxOver`. Measured across the benchmark:
+  mean spread 1.38, worst 1.50, against an allowed band of 1.5.
+- **Assigned hours alone** can spread wider, by up to the largest
+  `preAssignedHours` in the data - by design, since someone who already worked
+  4 hours elsewhere should be given correspondingly fewer. Benchmark mean 2.44.
+  `benchmark.ts` reports both; `commitmentSpread` is the one that measures the
+  guarantee.
+- **Shift count** is capped by `maxShifts` but not equalised. Three 2-hour
+  shifts and two 3-hour shifts both satisfy a 6-hour target.
+
+The guarantee is widened only by the reported escape hatches: automatic
+loosening (`autoAdjustments.maxOverIncrease`) and user-enabled relaxation.
+
 **The workload band must straddle the fair share.** Every slot has to be
 filled, so the points handed out always sum to the total available and the
 average person ends up with exactly `totalPoints / volunteers`. If
@@ -537,3 +560,4 @@ balancing workload - only at this value. Real sample camp data leans on that: a
 | 2026-08 | 0.2.006 | Workload band fix, fairness carried into phase 2, deeper ranks scored, automatic loosening, camp benchmark |
 | 2026-08 | 0.2.007 | Transparency in the exported report, cancel button, live settings check, per-day concurrency fix, parser tests |
 | 2026-08 | 0.2.008 | "Points" renamed to "Hours" throughout the UI, files and docs (old columns still accepted) |
+| 2026-08 | 0.2.009 | Benchmark measures total-commitment spread (the actual guarantee); PDF header says Hours |

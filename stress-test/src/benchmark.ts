@@ -56,9 +56,12 @@ interface BenchmarkRow {
   pctWithNoTopFive?: number;        // guarantee failures
   pctGotTopOne?: number;
   pctGotTopThree?: number;
-  minPointsAssigned?: number;
-  maxPointsAssigned?: number;
-  pointsSpread?: number;
+  minHoursAssigned?: number;
+  maxHoursAssigned?: number;
+  /** Spread in hours the solver handed out - widened by pre-assigned hours. */
+  assignedHoursSpread?: number;
+  /** Spread in total commitment. This is what the workload band guarantees. */
+  commitmentSpread?: number;
 }
 
 /**
@@ -89,7 +92,8 @@ function analyse(
   const filledSlots = shifts.reduce((sum, s) => sum + Math.min(filled.get(s.id) ?? 0, s.capacity), 0);
 
   const avgSatisfactions: number[] = [];
-  const pointsAssigned: number[] = [];
+  const hoursAssigned: number[] = [];
+  const totalCommitment: number[] = [];
   let noTopFive = 0;
   let gotTopOne = 0;
   let gotTopThree = 0;
@@ -100,7 +104,14 @@ function analyse(
     const weights = ranks.map(satisfactionWeight);
 
     avgSatisfactions.push(mine.length ? weights.reduce((a, b) => a + b, 0) / mine.length : 0);
-    pointsAssigned.push(mine.reduce((sum, id) => sum + (shiftById.get(id)?.points ?? 0), 0));
+
+    // Hours the solver handed this person, and what they are carrying in
+    // total. The workload band is enforced on the total - pre-assigned hours
+    // shift each person's band down - so the spread in assigned hours alone
+    // always looks wider than the guarantee actually is.
+    const given = mine.reduce((sum, id) => sum + (shiftById.get(id)?.points ?? 0), 0);
+    hoursAssigned.push(given);
+    totalCommitment.push(given + v.preAssignedPoints);
 
     const best = ranks.reduce<number>((lo, r) => (r !== undefined && r < lo ? r : lo), Infinity);
     if (best > 5) noTopFive++;
@@ -122,9 +133,11 @@ function analyse(
     pctWithNoTopFive: round((noTopFive / volunteers.length) * 100),
     pctGotTopOne: round((gotTopOne / volunteers.length) * 100),
     pctGotTopThree: round((gotTopThree / volunteers.length) * 100),
-    minPointsAssigned: round(Math.min(...pointsAssigned)),
-    maxPointsAssigned: round(Math.max(...pointsAssigned)),
-    pointsSpread: round(Math.max(...pointsAssigned) - Math.min(...pointsAssigned))
+    minHoursAssigned: round(Math.min(...hoursAssigned)),
+    maxHoursAssigned: round(Math.max(...hoursAssigned)),
+    assignedHoursSpread: round(Math.max(...hoursAssigned) - Math.min(...hoursAssigned)),
+    // The one that measures the actual fairness guarantee.
+    commitmentSpread: round(Math.max(...totalCommitment) - Math.min(...totalCommitment))
   };
 }
 
@@ -225,11 +238,21 @@ function toMarkdown(rows: BenchmarkRow[], tag: string): string {
     lines.push(`- Mean % with no top-5 shift: ${mean(r => r.pctWithNoTopFive)}%`);
     lines.push(`- Mean % who got their #1: ${mean(r => r.pctGotTopOne)}%`);
     lines.push(`- Mean slots filled: ${mean(r => r.slotsFilledPct)}%`);
+    const worstCommitment = Math.max(...solved.map(r => r.commitmentSpread ?? 0));
+    const allowed = Math.max(...solved.map(r => r.maxOver));
+    lines.push(
+      `- Workload spread (total commitment): mean ${mean(r => r.commitmentSpread)}, ` +
+      `worst ${worstCommitment.toFixed(2)} against an allowed band of ${allowed}`
+    );
+    lines.push(
+      `- Workload spread (assigned hours only, widened by pre-assigned hours): ` +
+      `mean ${mean(r => r.assignedHoursSpread)}`
+    );
   }
   lines.push('');
 
-  lines.push('| File | Campers | Guar. | Status | Ph | Filled % | Worst avg sat | Median avg sat | No top-5 % | Got #1 % | Pts spread | Fairness kept | Adjusted | Time (ms) |');
-  lines.push('|------|---------|-------|--------|----|----------|---------------|----------------|------------|----------|------------|---------------|----------|-----------|');
+  lines.push('| File | Campers | Guar. | Status | Ph | Filled % | Worst avg sat | Median avg sat | No top-5 % | Got #1 % | Commitment spread | Assigned spread | Fairness kept | Adjusted | Time (ms) |');
+  lines.push('|------|---------|-------|--------|----|----------|---------------|----------------|------------|----------|-------------------|-----------------|---------------|----------|-----------|');
   for (const r of rows) {
     const status = r.relaxation ? `${r.status} (${r.relaxation})` : r.status;
     const cell = (v: number | undefined) => (v === undefined ? '-' : String(v));
@@ -241,7 +264,7 @@ function toMarkdown(rows: BenchmarkRow[], tag: string): string {
     lines.push(
       `| ${r.file.replace('camp_', '').replace('.xlsx', '')} | ${r.campers} | top ${r.guaranteeLevel} | ${status} | ${r.phase} | ` +
       `${cell(r.slotsFilledPct)} | ${cell(r.worstAvgSatisfaction)} | ${cell(r.medianAvgSatisfaction)} | ` +
-      `${cell(r.pctWithNoTopFive)} | ${cell(r.pctGotTopOne)} | ${cell(r.pointsSpread)} | ${fairness} | ` +
+      `${cell(r.pctWithNoTopFive)} | ${cell(r.pctGotTopOne)} | ${cell(r.commitmentSpread)} | ${cell(r.assignedHoursSpread)} | ${fairness} | ` +
       `${r.autoAdjust ?? 'no'} | ${r.solveMs} |`
     );
   }

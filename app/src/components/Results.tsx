@@ -583,7 +583,7 @@ export function Results() {
       const maxVols = Math.max(...dayShifts.map(s => assignmentMap.get(s.id)?.length || 0), 1);
 
       // Build table data
-      const tableHead = ['Time', 'Role', 'Pts'];
+      const tableHead = ['Time', 'Role', 'Hours'];
       for (let i = 1; i <= maxVols; i++) {
         tableHead.push(`Vol ${i}`);
       }
@@ -615,7 +615,7 @@ export function Results() {
         columnStyles: {
           0: { cellWidth: 35 }, // Time
           1: { cellWidth: 30 }, // Role
-          2: { cellWidth: 12, halign: 'center' }, // Hours
+          2: { cellWidth: 16, halign: 'center' }, // Hours - wide enough for the header itself
         },
         styles: {
           cellPadding: 2,

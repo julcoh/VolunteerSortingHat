@@ -11,7 +11,7 @@
     "status": "optimal",
     "phase": 2,
     "message": "Hard-fill phase succeeded with 55 assignments",
-    "solveMs": 899,
+    "solveMs": 889,
     "fairnessAchieved": 2.96875,
     "fairnessUsed": 2.59765625,
     "slotsFilledPct": 100,
@@ -20,9 +20,10 @@
     "pctWithNoTopFive": 0,
     "pctGotTopOne": 80,
     "pctGotTopThree": 100,
-    "minPointsAssigned": 5,
-    "maxPointsAssigned": 6.5,
-    "pointsSpread": 1.5
+    "minHoursAssigned": 5,
+    "maxHoursAssigned": 6.5,
+    "assignedHoursSpread": 1.5,
+    "commitmentSpread": 1.5
   },
   {
     "file": "camp_20p_6h_polarized_s1021.xlsx",
@@ -36,7 +37,7 @@
     "status": "optimal",
     "phase": 2,
     "message": "Hard-fill phase succeeded with 59 assignments",
-    "solveMs": 9716,
+    "solveMs": 8900,
     "fairnessAchieved": 1.953125,
     "fairnessUsed": 1.5869140625,
     "slotsFilledPct": 100,
@@ -45,9 +46,10 @@
     "pctWithNoTopFive": 0,
     "pctGotTopOne": 60,
     "pctGotTopThree": 100,
-    "minPointsAssigned": 4.5,
-    "maxPointsAssigned": 6.5,
-    "pointsSpread": 2
+    "minHoursAssigned": 4.5,
+    "maxHoursAssigned": 6.5,
+    "assignedHoursSpread": 2,
+    "commitmentSpread": 1.5
   },
   {
     "file": "camp_20p_6h_spread_s1014.xlsx",
@@ -61,7 +63,7 @@
     "status": "optimal",
     "phase": 1,
     "message": "Optimization succeeded. Min avg satisfaction: 2.66/shift",
-    "solveMs": 334,
+    "solveMs": 290,
     "fairnessAchieved": 2.65625,
     "slotsFilledPct": 100,
     "worstAvgSatisfaction": 2.67,
@@ -69,9 +71,10 @@
     "pctWithNoTopFive": 0,
     "pctGotTopOne": 90,
     "pctGotTopThree": 100,
-    "minPointsAssigned": 4,
-    "maxPointsAssigned": 6.5,
-    "pointsSpread": 2.5
+    "minHoursAssigned": 4,
+    "maxHoursAssigned": 6.5,
+    "assignedHoursSpread": 2.5,
+    "commitmentSpread": 1.5
   },
   {
     "file": "camp_20p_7h_mixed_s1028.xlsx",
@@ -85,7 +88,7 @@
     "status": "optimal",
     "phase": 2,
     "message": "Hard-fill phase succeeded with 67 assignments",
-    "solveMs": 1303,
+    "solveMs": 1212,
     "fairnessAchieved": 2.96875,
     "fairnessUsed": 2.2265625,
     "slotsFilledPct": 100,
@@ -94,9 +97,10 @@
     "pctWithNoTopFive": 0,
     "pctGotTopOne": 95,
     "pctGotTopThree": 100,
-    "minPointsAssigned": 5,
-    "maxPointsAssigned": 7.5,
-    "pointsSpread": 2.5
+    "minHoursAssigned": 5,
+    "maxHoursAssigned": 7.5,
+    "assignedHoursSpread": 2.5,
+    "commitmentSpread": 0.5
   },
   {
     "file": "camp_20p_7h_polarized_s1042.xlsx",
@@ -110,7 +114,7 @@
     "status": "optimal",
     "phase": 2,
     "message": "Hard-fill phase succeeded with 61 assignments",
-    "solveMs": 26057,
+    "solveMs": 22947,
     "fairnessAchieved": 1.953125,
     "fairnessUsed": 1.5869140625,
     "slotsFilledPct": 100,
@@ -119,9 +123,10 @@
     "pctWithNoTopFive": 0,
     "pctGotTopOne": 70,
     "pctGotTopThree": 100,
-    "minPointsAssigned": 6.5,
-    "maxPointsAssigned": 7.5,
-    "pointsSpread": 1
+    "minHoursAssigned": 6.5,
+    "maxHoursAssigned": 7.5,
+    "assignedHoursSpread": 1,
+    "commitmentSpread": 1
   },
   {
     "file": "camp_20p_7h_spread_s1035.xlsx",
@@ -135,7 +140,7 @@
     "status": "optimal",
     "phase": 2,
     "message": "Hard-fill phase succeeded with 68 assignments",
-    "solveMs": 2680,
+    "solveMs": 2457,
     "fairnessAchieved": 2.65625,
     "fairnessUsed": 2.32421875,
     "slotsFilledPct": 100,
@@ -144,9 +149,10 @@
     "pctWithNoTopFive": 0,
     "pctGotTopOne": 75,
     "pctGotTopThree": 100,
-    "minPointsAssigned": 6,
-    "maxPointsAssigned": 7.5,
-    "pointsSpread": 1.5
+    "minHoursAssigned": 6,
+    "maxHoursAssigned": 7.5,
+    "assignedHoursSpread": 1.5,
+    "commitmentSpread": 1.5
   },
   {
     "file": "camp_20p_8h_mixed_s1049.xlsx",
@@ -160,7 +166,7 @@
     "status": "optimal",
     "phase": 2,
     "message": "Hard-fill phase succeeded with 86 assignments",
-    "solveMs": 3468,
+    "solveMs": 3268,
     "fairnessAchieved": 2.265625,
     "fairnessUsed": 2.1240234375,
     "slotsFilledPct": 100,
@@ -169,9 +175,10 @@
     "pctWithNoTopFive": 0,
     "pctGotTopOne": 100,
     "pctGotTopThree": 100,
-    "minPointsAssigned": 7,
-    "maxPointsAssigned": 8.5,
-    "pointsSpread": 1.5
+    "minHoursAssigned": 7,
+    "maxHoursAssigned": 8.5,
+    "assignedHoursSpread": 1.5,
+    "commitmentSpread": 1.5
   },
   {
     "file": "camp_20p_8h_polarized_s1063.xlsx",
@@ -185,7 +192,7 @@
     "status": "optimal",
     "phase": 2,
     "message": "Hard-fill phase succeeded with 79 assignments",
-    "solveMs": 3065,
+    "solveMs": 2694,
     "fairnessAchieved": 1.640625,
     "fairnessUsed": 1.640625,
     "slotsFilledPct": 100,
@@ -194,9 +201,10 @@
     "pctWithNoTopFive": 0,
     "pctGotTopOne": 80,
     "pctGotTopThree": 100,
-    "minPointsAssigned": 6,
-    "maxPointsAssigned": 8.5,
-    "pointsSpread": 2.5
+    "minHoursAssigned": 6,
+    "maxHoursAssigned": 8.5,
+    "assignedHoursSpread": 2.5,
+    "commitmentSpread": 1.5
   },
   {
     "file": "camp_20p_8h_spread_s1056.xlsx",
@@ -210,7 +218,7 @@
     "status": "optimal",
     "phase": 2,
     "message": "Hard-fill phase succeeded with 79 assignments",
-    "solveMs": 3558,
+    "solveMs": 3075,
     "fairnessAchieved": 2.5,
     "fairnessUsed": 2.1875,
     "slotsFilledPct": 100,
@@ -219,9 +227,10 @@
     "pctWithNoTopFive": 0,
     "pctGotTopOne": 95,
     "pctGotTopThree": 100,
-    "minPointsAssigned": 5.5,
-    "maxPointsAssigned": 8.5,
-    "pointsSpread": 3
+    "minHoursAssigned": 5.5,
+    "maxHoursAssigned": 8.5,
+    "assignedHoursSpread": 3,
+    "commitmentSpread": 1
   },
   {
     "file": "camp_20p_9h_mixed_s1070.xlsx",
@@ -235,7 +244,7 @@
     "status": "optimal",
     "phase": 2,
     "message": "Hard-fill phase succeeded with 84 assignments",
-    "solveMs": 1509,
+    "solveMs": 1335,
     "fairnessAchieved": 1.953125,
     "fairnessUsed": 1.953125,
     "slotsFilledPct": 100,
@@ -244,9 +253,10 @@
     "pctWithNoTopFive": 0,
     "pctGotTopOne": 85,
     "pctGotTopThree": 100,
-    "minPointsAssigned": 7,
-    "maxPointsAssigned": 9.5,
-    "pointsSpread": 2.5
+    "minHoursAssigned": 7,
+    "maxHoursAssigned": 9.5,
+    "assignedHoursSpread": 2.5,
+    "commitmentSpread": 1.5
   },
   {
     "file": "camp_20p_9h_polarized_s1084.xlsx",
@@ -260,7 +270,7 @@
     "status": "optimal",
     "phase": 2,
     "message": "Hard-fill phase succeeded with 85 assignments",
-    "solveMs": 4557,
+    "solveMs": 4068,
     "fairnessAchieved": 2.1875,
     "fairnessUsed": 1.9140625,
     "slotsFilledPct": 100,
@@ -269,9 +279,10 @@
     "pctWithNoTopFive": 0,
     "pctGotTopOne": 65,
     "pctGotTopThree": 100,
-    "minPointsAssigned": 7,
-    "maxPointsAssigned": 9.5,
-    "pointsSpread": 2.5
+    "minHoursAssigned": 7,
+    "maxHoursAssigned": 9.5,
+    "assignedHoursSpread": 2.5,
+    "commitmentSpread": 1.5
   },
   {
     "file": "camp_20p_9h_spread_s1077.xlsx",
@@ -285,7 +296,7 @@
     "status": "optimal",
     "phase": 2,
     "message": "Hard-fill phase succeeded with 81 assignments",
-    "solveMs": 11519,
+    "solveMs": 10313,
     "fairnessAchieved": 2.1875,
     "fairnessUsed": 1.9140625,
     "slotsFilledPct": 100,
@@ -294,9 +305,10 @@
     "pctWithNoTopFive": 0,
     "pctGotTopOne": 90,
     "pctGotTopThree": 100,
-    "minPointsAssigned": 6,
-    "maxPointsAssigned": 9.5,
-    "pointsSpread": 3.5
+    "minHoursAssigned": 6,
+    "maxHoursAssigned": 9.5,
+    "assignedHoursSpread": 3.5,
+    "commitmentSpread": 1.5
   },
   {
     "file": "camp_40p_6h_mixed_s1091.xlsx",
@@ -310,7 +322,7 @@
     "status": "optimal",
     "phase": 2,
     "message": "Hard-fill phase succeeded with 116 assignments",
-    "solveMs": 1954,
+    "solveMs": 1933,
     "fairnessAchieved": 2.96875,
     "fairnessUsed": 2.59765625,
     "slotsFilledPct": 100,
@@ -319,9 +331,10 @@
     "pctWithNoTopFive": 0,
     "pctGotTopOne": 97.5,
     "pctGotTopThree": 100,
-    "minPointsAssigned": 3,
-    "maxPointsAssigned": 6.5,
-    "pointsSpread": 3.5
+    "minHoursAssigned": 3,
+    "maxHoursAssigned": 6.5,
+    "assignedHoursSpread": 3.5,
+    "commitmentSpread": 1.5
   },
   {
     "file": "camp_40p_6h_polarized_s1105.xlsx",
@@ -335,7 +348,7 @@
     "status": "optimal",
     "phase": 2,
     "message": "Hard-fill phase succeeded with 109 assignments",
-    "solveMs": 4821,
+    "solveMs": 4833,
     "fairnessAchieved": 2.5,
     "fairnessUsed": 1.875,
     "slotsFilledPct": 100,
@@ -344,9 +357,10 @@
     "pctWithNoTopFive": 0,
     "pctGotTopOne": 82.5,
     "pctGotTopThree": 100,
-    "minPointsAssigned": 4.5,
-    "maxPointsAssigned": 6.5,
-    "pointsSpread": 2
+    "minHoursAssigned": 4.5,
+    "maxHoursAssigned": 6.5,
+    "assignedHoursSpread": 2,
+    "commitmentSpread": 1.5
   },
   {
     "file": "camp_40p_6h_spread_s1098.xlsx",
@@ -360,7 +374,7 @@
     "status": "optimal",
     "phase": 2,
     "message": "Hard-fill phase succeeded with 112 assignments",
-    "solveMs": 2005,
+    "solveMs": 1840,
     "fairnessAchieved": 2.96875,
     "fairnessUsed": 2.59765625,
     "slotsFilledPct": 100,
@@ -369,9 +383,10 @@
     "pctWithNoTopFive": 0,
     "pctGotTopOne": 95,
     "pctGotTopThree": 100,
-    "minPointsAssigned": 3,
-    "maxPointsAssigned": 6.5,
-    "pointsSpread": 3.5
+    "minHoursAssigned": 3,
+    "maxHoursAssigned": 6.5,
+    "assignedHoursSpread": 3.5,
+    "commitmentSpread": 1.5
   },
   {
     "file": "camp_40p_7h_mixed_s1112.xlsx",
@@ -385,7 +400,7 @@
     "status": "optimal",
     "phase": 2,
     "message": "Hard-fill phase succeeded with 125 assignments",
-    "solveMs": 5060,
+    "solveMs": 4427,
     "fairnessAchieved": 2.65625,
     "fairnessUsed": 2.490234375,
     "slotsFilledPct": 100,
@@ -394,9 +409,10 @@
     "pctWithNoTopFive": 0,
     "pctGotTopOne": 80,
     "pctGotTopThree": 100,
-    "minPointsAssigned": 5,
-    "maxPointsAssigned": 7.5,
-    "pointsSpread": 2.5
+    "minHoursAssigned": 5,
+    "maxHoursAssigned": 7.5,
+    "assignedHoursSpread": 2.5,
+    "commitmentSpread": 1.5
   },
   {
     "file": "camp_40p_7h_polarized_s1126.xlsx",
@@ -410,7 +426,7 @@
     "status": "optimal",
     "phase": 2,
     "message": "Hard-fill phase succeeded with 136 assignments",
-    "solveMs": 45661,
+    "solveMs": 49021,
     "fairnessAchieved": 1.953125,
     "fairnessUsed": 1.953125,
     "slotsFilledPct": 100,
@@ -419,9 +435,10 @@
     "pctWithNoTopFive": 0,
     "pctGotTopOne": 87.5,
     "pctGotTopThree": 100,
-    "minPointsAssigned": 5,
-    "maxPointsAssigned": 7.5,
-    "pointsSpread": 2.5
+    "minHoursAssigned": 5,
+    "maxHoursAssigned": 7.5,
+    "assignedHoursSpread": 2.5,
+    "commitmentSpread": 1.5
   },
   {
     "file": "camp_40p_7h_spread_s1119.xlsx",
@@ -435,7 +452,7 @@
     "status": "optimal",
     "phase": 2,
     "message": "Hard-fill phase succeeded with 134 assignments",
-    "solveMs": 4247,
+    "solveMs": 4571,
     "fairnessAchieved": 2.5,
     "fairnessUsed": 2.1875,
     "slotsFilledPct": 100,
@@ -444,9 +461,10 @@
     "pctWithNoTopFive": 0,
     "pctGotTopOne": 85,
     "pctGotTopThree": 100,
-    "minPointsAssigned": 5,
-    "maxPointsAssigned": 7.5,
-    "pointsSpread": 2.5
+    "minHoursAssigned": 5,
+    "maxHoursAssigned": 7.5,
+    "assignedHoursSpread": 2.5,
+    "commitmentSpread": 1.5
   },
   {
     "file": "camp_40p_8h_mixed_s1133.xlsx",
@@ -460,7 +478,7 @@
     "status": "optimal",
     "phase": 2,
     "message": "Hard-fill phase succeeded with 145 assignments",
-    "solveMs": 4710,
+    "solveMs": 4986,
     "fairnessAchieved": 2.65625,
     "fairnessUsed": 2.490234375,
     "slotsFilledPct": 100,
@@ -469,9 +487,10 @@
     "pctWithNoTopFive": 0,
     "pctGotTopOne": 90,
     "pctGotTopThree": 100,
-    "minPointsAssigned": 5.5,
-    "maxPointsAssigned": 8.5,
-    "pointsSpread": 3
+    "minHoursAssigned": 5.5,
+    "maxHoursAssigned": 8.5,
+    "assignedHoursSpread": 3,
+    "commitmentSpread": 1.5
   },
   {
     "file": "camp_40p_8h_polarized_s1147.xlsx",
@@ -485,7 +504,7 @@
     "status": "optimal",
     "phase": 2,
     "message": "Hard-fill phase succeeded with 154 assignments",
-    "solveMs": 5089,
+    "solveMs": 5422,
     "fairnessAchieved": 1.953125,
     "fairnessUsed": 1.708984375,
     "slotsFilledPct": 100,
@@ -494,9 +513,10 @@
     "pctWithNoTopFive": 0,
     "pctGotTopOne": 70,
     "pctGotTopThree": 100,
-    "minPointsAssigned": 6.5,
-    "maxPointsAssigned": 8.5,
-    "pointsSpread": 2
+    "minHoursAssigned": 6.5,
+    "maxHoursAssigned": 8.5,
+    "assignedHoursSpread": 2,
+    "commitmentSpread": 1.5
   },
   {
     "file": "camp_40p_8h_spread_s1140.xlsx",
@@ -510,7 +530,7 @@
     "status": "optimal",
     "phase": 2,
     "message": "Hard-fill phase succeeded with 148 assignments",
-    "solveMs": 5484,
+    "solveMs": 6030,
     "fairnessAchieved": 2.1875,
     "fairnessUsed": 2.1875,
     "slotsFilledPct": 100,
@@ -519,9 +539,10 @@
     "pctWithNoTopFive": 0,
     "pctGotTopOne": 77.5,
     "pctGotTopThree": 100,
-    "minPointsAssigned": 6,
-    "maxPointsAssigned": 8.5,
-    "pointsSpread": 2.5
+    "minHoursAssigned": 6,
+    "maxHoursAssigned": 8.5,
+    "assignedHoursSpread": 2.5,
+    "commitmentSpread": 1.5
   },
   {
     "file": "camp_40p_9h_mixed_s1154.xlsx",
@@ -535,7 +556,7 @@
     "status": "optimal",
     "phase": 2,
     "message": "Hard-fill phase succeeded with 171 assignments",
-    "solveMs": 21353,
+    "solveMs": 19978,
     "fairnessAchieved": 1.953125,
     "fairnessUsed": 1.953125,
     "slotsFilledPct": 100,
@@ -544,9 +565,10 @@
     "pctWithNoTopFive": 0,
     "pctGotTopOne": 95,
     "pctGotTopThree": 100,
-    "minPointsAssigned": 8,
-    "maxPointsAssigned": 9.5,
-    "pointsSpread": 1.5
+    "minHoursAssigned": 8,
+    "maxHoursAssigned": 9.5,
+    "assignedHoursSpread": 1.5,
+    "commitmentSpread": 1.5
   },
   {
     "file": "camp_40p_9h_polarized_s1168.xlsx",
@@ -560,7 +582,7 @@
     "status": "optimal",
     "phase": 2,
     "message": "Hard-fill phase succeeded with 167 assignments",
-    "solveMs": 35262,
+    "solveMs": 31850,
     "fairnessAchieved": 1.71875,
     "fairnessUsed": 1.71875,
     "slotsFilledPct": 100,
@@ -569,9 +591,10 @@
     "pctWithNoTopFive": 0,
     "pctGotTopOne": 60,
     "pctGotTopThree": 100,
-    "minPointsAssigned": 8,
-    "maxPointsAssigned": 9.5,
-    "pointsSpread": 1.5
+    "minHoursAssigned": 8,
+    "maxHoursAssigned": 9.5,
+    "assignedHoursSpread": 1.5,
+    "commitmentSpread": 1.5
   },
   {
     "file": "camp_40p_9h_spread_s1161.xlsx",
@@ -585,7 +608,7 @@
     "status": "optimal",
     "phase": 2,
     "message": "Hard-fill phase succeeded with 171 assignments",
-    "solveMs": 2833,
+    "solveMs": 2394,
     "fairnessAchieved": 2.1875,
     "fairnessUsed": 2.1875,
     "slotsFilledPct": 100,
@@ -594,9 +617,10 @@
     "pctWithNoTopFive": 0,
     "pctGotTopOne": 95,
     "pctGotTopThree": 100,
-    "minPointsAssigned": 6.5,
-    "maxPointsAssigned": 9.5,
-    "pointsSpread": 3
+    "minHoursAssigned": 6.5,
+    "maxHoursAssigned": 9.5,
+    "assignedHoursSpread": 3,
+    "commitmentSpread": 1.5
   },
   {
     "file": "camp_60p_6h_mixed_s1175.xlsx",
@@ -610,7 +634,7 @@
     "status": "optimal",
     "phase": 2,
     "message": "Hard-fill phase succeeded with 161 assignments",
-    "solveMs": 4207,
+    "solveMs": 3745,
     "fairnessAchieved": 2.96875,
     "fairnessUsed": 2.59765625,
     "slotsFilledPct": 100,
@@ -619,9 +643,10 @@
     "pctWithNoTopFive": 0,
     "pctGotTopOne": 90,
     "pctGotTopThree": 100,
-    "minPointsAssigned": 3.5,
-    "maxPointsAssigned": 6.5,
-    "pointsSpread": 3
+    "minHoursAssigned": 3.5,
+    "maxHoursAssigned": 6.5,
+    "assignedHoursSpread": 3,
+    "commitmentSpread": 1.5
   },
   {
     "file": "camp_60p_6h_polarized_s1189.xlsx",
@@ -635,7 +660,7 @@
     "status": "optimal",
     "phase": 2,
     "message": "Hard-fill phase succeeded with 165 assignments",
-    "solveMs": 28637,
+    "solveMs": 23881,
     "fairnessAchieved": 2.265625,
     "fairnessUsed": 1.982421875,
     "slotsFilledPct": 100,
@@ -644,9 +669,10 @@
     "pctWithNoTopFive": 0,
     "pctGotTopOne": 83.33,
     "pctGotTopThree": 100,
-    "minPointsAssigned": 3.5,
-    "maxPointsAssigned": 6.5,
-    "pointsSpread": 3
+    "minHoursAssigned": 3.5,
+    "maxHoursAssigned": 6.5,
+    "assignedHoursSpread": 3,
+    "commitmentSpread": 1.5
   },
   {
     "file": "camp_60p_6h_spread_s1182.xlsx",
@@ -660,7 +686,7 @@
     "status": "optimal",
     "phase": 2,
     "message": "Hard-fill phase succeeded with 163 assignments",
-    "solveMs": 3757,
+    "solveMs": 2752,
     "fairnessAchieved": 2.65625,
     "fairnessUsed": 2.65625,
     "slotsFilledPct": 100,
@@ -669,9 +695,10 @@
     "pctWithNoTopFive": 0,
     "pctGotTopOne": 90,
     "pctGotTopThree": 100,
-    "minPointsAssigned": 4,
-    "maxPointsAssigned": 6.5,
-    "pointsSpread": 2.5
+    "minHoursAssigned": 4,
+    "maxHoursAssigned": 6.5,
+    "assignedHoursSpread": 2.5,
+    "commitmentSpread": 1.5
   },
   {
     "file": "camp_60p_7h_mixed_s1196.xlsx",
@@ -685,7 +712,7 @@
     "status": "optimal",
     "phase": 2,
     "message": "Hard-fill phase succeeded with 199 assignments",
-    "solveMs": 7979,
+    "solveMs": 6896,
     "fairnessAchieved": 2.734375,
     "fairnessUsed": 2.5634765625,
     "slotsFilledPct": 100,
@@ -694,9 +721,10 @@
     "pctWithNoTopFive": 0,
     "pctGotTopOne": 96.67,
     "pctGotTopThree": 100,
-    "minPointsAssigned": 5.5,
-    "maxPointsAssigned": 7.5,
-    "pointsSpread": 2
+    "minHoursAssigned": 5.5,
+    "maxHoursAssigned": 7.5,
+    "assignedHoursSpread": 2,
+    "commitmentSpread": 1.5
   },
   {
     "file": "camp_60p_7h_polarized_s1210.xlsx",
@@ -710,7 +738,7 @@
     "status": "optimal",
     "phase": 2,
     "message": "Hard-fill phase succeeded with 197 assignments",
-    "solveMs": 7145,
+    "solveMs": 6097,
     "fairnessAchieved": 2.265625,
     "fairnessUsed": 2.265625,
     "slotsFilledPct": 100,
@@ -719,9 +747,10 @@
     "pctWithNoTopFive": 0,
     "pctGotTopOne": 93.33,
     "pctGotTopThree": 100,
-    "minPointsAssigned": 5.5,
-    "maxPointsAssigned": 7.5,
-    "pointsSpread": 2
+    "minHoursAssigned": 5.5,
+    "maxHoursAssigned": 7.5,
+    "assignedHoursSpread": 2,
+    "commitmentSpread": 1.5
   },
   {
     "file": "camp_60p_7h_spread_s1203.xlsx",
@@ -735,7 +764,7 @@
     "status": "optimal",
     "phase": 2,
     "message": "Hard-fill phase succeeded with 196 assignments",
-    "solveMs": 23287,
+    "solveMs": 19749,
     "fairnessAchieved": 2.265625,
     "fairnessUsed": 2.265625,
     "slotsFilledPct": 100,
@@ -744,9 +773,10 @@
     "pctWithNoTopFive": 0,
     "pctGotTopOne": 66.67,
     "pctGotTopThree": 100,
-    "minPointsAssigned": 4.5,
-    "maxPointsAssigned": 7.5,
-    "pointsSpread": 3
+    "minHoursAssigned": 4.5,
+    "maxHoursAssigned": 7.5,
+    "assignedHoursSpread": 3,
+    "commitmentSpread": 1.5
   },
   {
     "file": "camp_60p_8h_mixed_s1217.xlsx",
@@ -760,7 +790,7 @@
     "status": "optimal",
     "phase": 2,
     "message": "Hard-fill phase succeeded with 216 assignments",
-    "solveMs": 3434,
+    "solveMs": 3599,
     "fairnessAchieved": 2.5,
     "fairnessUsed": 2.5,
     "slotsFilledPct": 100,
@@ -769,9 +799,10 @@
     "pctWithNoTopFive": 0,
     "pctGotTopOne": 96.67,
     "pctGotTopThree": 100,
-    "minPointsAssigned": 6.5,
-    "maxPointsAssigned": 8.5,
-    "pointsSpread": 2
+    "minHoursAssigned": 6.5,
+    "maxHoursAssigned": 8.5,
+    "assignedHoursSpread": 2,
+    "commitmentSpread": 1.5
   },
   {
     "file": "camp_60p_8h_polarized_s1231.xlsx",
@@ -785,7 +816,7 @@
     "status": "optimal",
     "phase": 2,
     "message": "Hard-fill phase succeeded with 230 assignments",
-    "solveMs": 6946,
+    "solveMs": 7183,
     "fairnessAchieved": 1.953125,
     "fairnessUsed": 1.953125,
     "slotsFilledPct": 100,
@@ -794,9 +825,10 @@
     "pctWithNoTopFive": 0,
     "pctGotTopOne": 90,
     "pctGotTopThree": 100,
-    "minPointsAssigned": 6.5,
-    "maxPointsAssigned": 8.5,
-    "pointsSpread": 2
+    "minHoursAssigned": 6.5,
+    "maxHoursAssigned": 8.5,
+    "assignedHoursSpread": 2,
+    "commitmentSpread": 1.5
   },
   {
     "file": "camp_60p_8h_spread_s1224.xlsx",
@@ -810,7 +842,7 @@
     "status": "optimal",
     "phase": 2,
     "message": "Hard-fill phase succeeded with 226 assignments",
-    "solveMs": 6959,
+    "solveMs": 7342,
     "fairnessAchieved": 2.5,
     "fairnessUsed": 2.1875,
     "slotsFilledPct": 100,
@@ -819,9 +851,10 @@
     "pctWithNoTopFive": 0,
     "pctGotTopOne": 85,
     "pctGotTopThree": 100,
-    "minPointsAssigned": 5.5,
-    "maxPointsAssigned": 8.5,
-    "pointsSpread": 3
+    "minHoursAssigned": 5.5,
+    "maxHoursAssigned": 8.5,
+    "assignedHoursSpread": 3,
+    "commitmentSpread": 1.5
   },
   {
     "file": "camp_60p_9h_mixed_s1238.xlsx",
@@ -835,7 +868,7 @@
     "status": "optimal",
     "phase": 2,
     "message": "Hard-fill phase succeeded with 247 assignments",
-    "solveMs": 11121,
+    "solveMs": 11515,
     "fairnessAchieved": 2.265625,
     "fairnessUsed": 2.265625,
     "slotsFilledPct": 100,
@@ -844,9 +877,10 @@
     "pctWithNoTopFive": 0,
     "pctGotTopOne": 93.33,
     "pctGotTopThree": 100,
-    "minPointsAssigned": 6,
-    "maxPointsAssigned": 9.5,
-    "pointsSpread": 3.5
+    "minHoursAssigned": 6,
+    "maxHoursAssigned": 9.5,
+    "assignedHoursSpread": 3.5,
+    "commitmentSpread": 1.5
   },
   {
     "file": "camp_60p_9h_polarized_s1252.xlsx",
@@ -860,7 +894,7 @@
     "status": "optimal",
     "phase": 2,
     "message": "Hard-fill phase succeeded with 243 assignments",
-    "solveMs": 23676,
+    "solveMs": 23461,
     "fairnessAchieved": 1.953125,
     "fairnessUsed": 1.953125,
     "slotsFilledPct": 100,
@@ -869,9 +903,10 @@
     "pctWithNoTopFive": 0,
     "pctGotTopOne": 86.67,
     "pctGotTopThree": 100,
-    "minPointsAssigned": 6,
-    "maxPointsAssigned": 9.5,
-    "pointsSpread": 3.5
+    "minHoursAssigned": 6,
+    "maxHoursAssigned": 9.5,
+    "assignedHoursSpread": 3.5,
+    "commitmentSpread": 1.5
   },
   {
     "file": "camp_60p_9h_spread_s1245.xlsx",
@@ -885,7 +920,7 @@
     "status": "optimal",
     "phase": 2,
     "message": "Hard-fill phase succeeded with 257 assignments",
-    "solveMs": 8891,
+    "solveMs": 7502,
     "fairnessAchieved": 2.1875,
     "fairnessUsed": 2.1875,
     "slotsFilledPct": 100,
@@ -894,9 +929,10 @@
     "pctWithNoTopFive": 0,
     "pctGotTopOne": 88.33,
     "pctGotTopThree": 100,
-    "minPointsAssigned": 7.5,
-    "maxPointsAssigned": 9.5,
-    "pointsSpread": 2
+    "minHoursAssigned": 7.5,
+    "maxHoursAssigned": 9.5,
+    "assignedHoursSpread": 2,
+    "commitmentSpread": 1.5
   },
   {
     "file": "camp_80p_6h_mixed_s1259.xlsx",
@@ -910,7 +946,7 @@
     "status": "optimal",
     "phase": 2,
     "message": "Hard-fill phase succeeded with 219 assignments",
-    "solveMs": 5512,
+    "solveMs": 5249,
     "fairnessAchieved": 2.96875,
     "fairnessUsed": 2.59765625,
     "slotsFilledPct": 100,
@@ -919,9 +955,10 @@
     "pctWithNoTopFive": 0,
     "pctGotTopOne": 97.5,
     "pctGotTopThree": 100,
-    "minPointsAssigned": 3,
-    "maxPointsAssigned": 6.5,
-    "pointsSpread": 3.5
+    "minHoursAssigned": 3,
+    "maxHoursAssigned": 6.5,
+    "assignedHoursSpread": 3.5,
+    "commitmentSpread": 1.5
   },
   {
     "file": "camp_80p_6h_polarized_s1273.xlsx",
@@ -935,7 +972,7 @@
     "status": "optimal",
     "phase": 2,
     "message": "Hard-fill phase succeeded with 223 assignments",
-    "solveMs": 41035,
+    "solveMs": 35683,
     "fairnessAchieved": 1.953125,
     "fairnessUsed": 1.953125,
     "slotsFilledPct": 100,
@@ -944,9 +981,10 @@
     "pctWithNoTopFive": 0,
     "pctGotTopOne": 72.5,
     "pctGotTopThree": 100,
-    "minPointsAssigned": 4,
-    "maxPointsAssigned": 6.5,
-    "pointsSpread": 2.5
+    "minHoursAssigned": 4,
+    "maxHoursAssigned": 6.5,
+    "assignedHoursSpread": 2.5,
+    "commitmentSpread": 1.5
   },
   {
     "file": "camp_80p_6h_spread_s1266.xlsx",
@@ -960,7 +998,7 @@
     "status": "optimal",
     "phase": 2,
     "message": "Hard-fill phase succeeded with 234 assignments",
-    "solveMs": 3081,
+    "solveMs": 2712,
     "fairnessAchieved": 2.65625,
     "fairnessUsed": 2.65625,
     "slotsFilledPct": 100,
@@ -969,9 +1007,10 @@
     "pctWithNoTopFive": 0,
     "pctGotTopOne": 90,
     "pctGotTopThree": 100,
-    "minPointsAssigned": 4,
-    "maxPointsAssigned": 6.5,
-    "pointsSpread": 2.5
+    "minHoursAssigned": 4,
+    "maxHoursAssigned": 6.5,
+    "assignedHoursSpread": 2.5,
+    "commitmentSpread": 1.5
   },
   {
     "file": "camp_80p_7h_mixed_s1280.xlsx",
@@ -985,7 +1024,7 @@
     "status": "optimal",
     "phase": 2,
     "message": "Hard-fill phase succeeded with 259 assignments",
-    "solveMs": 3598,
+    "solveMs": 3053,
     "fairnessAchieved": 2.65625,
     "fairnessUsed": 2.65625,
     "slotsFilledPct": 100,
@@ -994,9 +1033,10 @@
     "pctWithNoTopFive": 0,
     "pctGotTopOne": 95,
     "pctGotTopThree": 100,
-    "minPointsAssigned": 5,
-    "maxPointsAssigned": 7.5,
-    "pointsSpread": 2.5
+    "minHoursAssigned": 5,
+    "maxHoursAssigned": 7.5,
+    "assignedHoursSpread": 2.5,
+    "commitmentSpread": 1.5
   },
   {
     "file": "camp_80p_7h_polarized_s1294.xlsx",
@@ -1010,7 +1050,7 @@
     "status": "optimal",
     "phase": 2,
     "message": "Hard-fill phase succeeded with 257 assignments",
-    "solveMs": 40107,
+    "solveMs": 36927,
     "fairnessAchieved": 1.640625,
     "fairnessUsed": 1.640625,
     "slotsFilledPct": 100,
@@ -1019,9 +1059,10 @@
     "pctWithNoTopFive": 0,
     "pctGotTopOne": 88.75,
     "pctGotTopThree": 100,
-    "minPointsAssigned": 4.5,
-    "maxPointsAssigned": 7.5,
-    "pointsSpread": 3
+    "minHoursAssigned": 4.5,
+    "maxHoursAssigned": 7.5,
+    "assignedHoursSpread": 3,
+    "commitmentSpread": 1.5
   },
   {
     "file": "camp_80p_7h_spread_s1287.xlsx",
@@ -1035,7 +1076,7 @@
     "status": "optimal",
     "phase": 2,
     "message": "Hard-fill phase succeeded with 255 assignments",
-    "solveMs": 4426,
+    "solveMs": 4746,
     "fairnessAchieved": 2.5,
     "fairnessUsed": 2.5,
     "slotsFilledPct": 100,
@@ -1044,9 +1085,10 @@
     "pctWithNoTopFive": 0,
     "pctGotTopOne": 85,
     "pctGotTopThree": 100,
-    "minPointsAssigned": 4.5,
-    "maxPointsAssigned": 7.5,
-    "pointsSpread": 3
+    "minHoursAssigned": 4.5,
+    "maxHoursAssigned": 7.5,
+    "assignedHoursSpread": 3,
+    "commitmentSpread": 1.5
   },
   {
     "file": "camp_80p_8h_mixed_s1301.xlsx",
@@ -1060,7 +1102,7 @@
     "status": "optimal",
     "phase": 2,
     "message": "Hard-fill phase succeeded with 307 assignments",
-    "solveMs": 7680,
+    "solveMs": 8165,
     "fairnessAchieved": 2.65625,
     "fairnessUsed": 2.490234375,
     "slotsFilledPct": 100,
@@ -1069,9 +1111,10 @@
     "pctWithNoTopFive": 0,
     "pctGotTopOne": 93.75,
     "pctGotTopThree": 100,
-    "minPointsAssigned": 6,
-    "maxPointsAssigned": 8.5,
-    "pointsSpread": 2.5
+    "minHoursAssigned": 6,
+    "maxHoursAssigned": 8.5,
+    "assignedHoursSpread": 2.5,
+    "commitmentSpread": 1.5
   },
   {
     "file": "camp_80p_8h_polarized_s1315.xlsx",
@@ -1085,7 +1128,7 @@
     "status": "optimal",
     "phase": 2,
     "message": "Hard-fill phase succeeded with 301 assignments",
-    "solveMs": 81934,
+    "solveMs": 83420,
     "fairnessAchieved": 1.71875,
     "fairnessUsed": 1.71875,
     "slotsFilledPct": 100,
@@ -1094,9 +1137,10 @@
     "pctWithNoTopFive": 0,
     "pctGotTopOne": 85,
     "pctGotTopThree": 100,
-    "minPointsAssigned": 5,
-    "maxPointsAssigned": 8.5,
-    "pointsSpread": 3.5
+    "minHoursAssigned": 5,
+    "maxHoursAssigned": 8.5,
+    "assignedHoursSpread": 3.5,
+    "commitmentSpread": 1.5
   },
   {
     "file": "camp_80p_8h_spread_s1308.xlsx",
@@ -1110,7 +1154,7 @@
     "status": "optimal",
     "phase": 2,
     "message": "Hard-fill phase succeeded with 299 assignments",
-    "solveMs": 12231,
+    "solveMs": 13040,
     "fairnessAchieved": 2.5,
     "fairnessUsed": 2.5,
     "slotsFilledPct": 100,
@@ -1119,9 +1163,10 @@
     "pctWithNoTopFive": 0,
     "pctGotTopOne": 78.75,
     "pctGotTopThree": 100,
-    "minPointsAssigned": 6.5,
-    "maxPointsAssigned": 8.5,
-    "pointsSpread": 2
+    "minHoursAssigned": 6.5,
+    "maxHoursAssigned": 8.5,
+    "assignedHoursSpread": 2,
+    "commitmentSpread": 1.5
   },
   {
     "file": "camp_80p_9h_mixed_s1322.xlsx",
@@ -1135,7 +1180,7 @@
     "status": "optimal",
     "phase": 2,
     "message": "Hard-fill phase succeeded with 338 assignments",
-    "solveMs": 3231,
+    "solveMs": 3250,
     "fairnessAchieved": 2.5,
     "fairnessUsed": 2.5,
     "slotsFilledPct": 100,
@@ -1144,9 +1189,10 @@
     "pctWithNoTopFive": 0,
     "pctGotTopOne": 93.75,
     "pctGotTopThree": 100,
-    "minPointsAssigned": 7,
-    "maxPointsAssigned": 9.5,
-    "pointsSpread": 2.5
+    "minHoursAssigned": 7,
+    "maxHoursAssigned": 9.5,
+    "assignedHoursSpread": 2.5,
+    "commitmentSpread": 1.5
   },
   {
     "file": "camp_80p_9h_polarized_s1336.xlsx",
@@ -1160,7 +1206,7 @@
     "status": "optimal",
     "phase": 2,
     "message": "Hard-fill phase succeeded with 333 assignments",
-    "solveMs": 21516,
+    "solveMs": 22757,
     "fairnessAchieved": 2.1875,
     "fairnessUsed": 1.9140625,
     "slotsFilledPct": 100,
@@ -1169,9 +1215,10 @@
     "pctWithNoTopFive": 0,
     "pctGotTopOne": 92.5,
     "pctGotTopThree": 100,
-    "minPointsAssigned": 7.5,
-    "maxPointsAssigned": 9.5,
-    "pointsSpread": 2
+    "minHoursAssigned": 7.5,
+    "maxHoursAssigned": 9.5,
+    "assignedHoursSpread": 2,
+    "commitmentSpread": 1.5
   },
   {
     "file": "camp_80p_9h_spread_s1329.xlsx",
@@ -1185,7 +1232,7 @@
     "status": "optimal",
     "phase": 2,
     "message": "Hard-fill phase succeeded with 332 assignments",
-    "solveMs": 5799,
+    "solveMs": 6077,
     "fairnessAchieved": 1.953125,
     "fairnessUsed": 1.953125,
     "slotsFilledPct": 100,
@@ -1194,9 +1241,10 @@
     "pctWithNoTopFive": 0,
     "pctGotTopOne": 96.25,
     "pctGotTopThree": 100,
-    "minPointsAssigned": 6,
-    "maxPointsAssigned": 9.5,
-    "pointsSpread": 3.5
+    "minHoursAssigned": 6,
+    "maxHoursAssigned": 9.5,
+    "assignedHoursSpread": 3.5,
+    "commitmentSpread": 1.5
   },
   {
     "file": "camp_samplecamp_mixed_s1343.xlsx",
@@ -1210,7 +1258,7 @@
     "status": "optimal",
     "phase": 2,
     "message": "Hard-fill phase succeeded with 74 assignments",
-    "solveMs": 2131,
+    "solveMs": 2239,
     "fairnessAchieved": 2.265625,
     "fairnessUsed": 2.265625,
     "slotsFilledPct": 100,
@@ -1219,9 +1267,10 @@
     "pctWithNoTopFive": 0,
     "pctGotTopOne": 85.71,
     "pctGotTopThree": 100,
-    "minPointsAssigned": 6,
-    "maxPointsAssigned": 8,
-    "pointsSpread": 2
+    "minHoursAssigned": 6,
+    "maxHoursAssigned": 8,
+    "assignedHoursSpread": 2,
+    "commitmentSpread": 1.5
   },
   {
     "file": "camp_samplecamp_polarized_s1357.xlsx",
@@ -1235,7 +1284,7 @@
     "status": "optimal",
     "phase": 2,
     "message": "Hard-fill phase succeeded with 71 assignments",
-    "solveMs": 15122,
+    "solveMs": 15968,
     "fairnessAchieved": 1.953125,
     "fairnessUsed": 1.5869140625,
     "slotsFilledPct": 100,
@@ -1244,9 +1293,10 @@
     "pctWithNoTopFive": 0,
     "pctGotTopOne": 85.71,
     "pctGotTopThree": 100,
-    "minPointsAssigned": 5.5,
-    "maxPointsAssigned": 7.5,
-    "pointsSpread": 2
+    "minHoursAssigned": 5.5,
+    "maxHoursAssigned": 7.5,
+    "assignedHoursSpread": 2,
+    "commitmentSpread": 0.5
   },
   {
     "file": "camp_samplecamp_spread_s1350.xlsx",
@@ -1260,7 +1310,7 @@
     "status": "optimal",
     "phase": 2,
     "message": "Hard-fill phase succeeded with 70 assignments",
-    "solveMs": 3167,
+    "solveMs": 3364,
     "fairnessAchieved": 2.1875,
     "fairnessUsed": 2.1875,
     "slotsFilledPct": 100,
@@ -1269,8 +1319,9 @@
     "pctWithNoTopFive": 0,
     "pctGotTopOne": 76.19,
     "pctGotTopThree": 100,
-    "minPointsAssigned": 6.5,
-    "maxPointsAssigned": 8,
-    "pointsSpread": 1.5
+    "minHoursAssigned": 6.5,
+    "maxHoursAssigned": 8,
+    "assignedHoursSpread": 1.5,
+    "commitmentSpread": 1.5
   }
 ]

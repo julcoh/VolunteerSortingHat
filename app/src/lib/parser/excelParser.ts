@@ -1,6 +1,26 @@
 import * as XLSX from 'xlsx';
 import type { Shift, Volunteer, Settings, ParsedData } from '../../types';
 
+/**
+ * Column names the app understands.
+ *
+ * The workload column is called "Hours" as of v0.2.008. Files written for
+ * earlier versions call it "Points", and volunteers' pre-worked column
+ * "PreAssignedPoints" - both are still accepted so last year's spreadsheets
+ * keep working without being edited.
+ */
+const HOURS_COLUMNS = ['Hours', 'Points'] as const;
+const PRE_ASSIGNED_COLUMNS = ['PreAssignedHours', 'PreAssignedPoints', 'MinPoints'] as const;
+
+/** First of `names` that the row actually has a value for. */
+function firstPresent(row: Record<string, unknown>, names: readonly string[]): unknown {
+  for (const name of names) {
+    const value = row[name];
+    if (value !== undefined && value !== null && value !== '') return value;
+  }
+  return undefined;
+}
+
 // Normalize ShiftID: remove trailing .0, convert to string
 function normalizeShiftId(val: unknown): string {
   if (val === null || val === undefined) return '';
@@ -13,7 +33,7 @@ function normalizeShiftId(val: unknown): string {
 }
 
 // Parse Excel time value to Date
-function parseExcelDateTime(dateVal: unknown, _timeVal?: unknown): Date | null {
+function parseExcelDateTime(dateVal: unknown): Date | null {
   if (dateVal === null || dateVal === undefined) return null;
 
   // Excel stores dates as serial numbers (days since 1900)
@@ -112,7 +132,7 @@ export function parseExcelFile(buffer: ArrayBuffer): ParsedData {
         } else if (typeof startTimeVal === 'string' && typeof dateVal === 'string') {
           startTime = parseTimeString(startTimeVal, dateVal);
         } else if (typeof startTimeVal === 'number') {
-          startTime = parseExcelDateTime(startTimeVal, null);
+          startTime = parseExcelDateTime(startTimeVal);
         }
 
         if (endTimeVal instanceof Date) {
@@ -120,7 +140,7 @@ export function parseExcelFile(buffer: ArrayBuffer): ParsedData {
         } else if (typeof endTimeVal === 'string' && typeof dateVal === 'string') {
           endTime = parseTimeString(endTimeVal, dateVal);
         } else if (typeof endTimeVal === 'number') {
-          endTime = parseExcelDateTime(endTimeVal, null);
+          endTime = parseExcelDateTime(endTimeVal);
         }
 
         if (!startTime || !endTime) {
@@ -135,7 +155,7 @@ export function parseExcelFile(buffer: ArrayBuffer): ParsedData {
           startTime,
           endTime,
           capacity: Number(row['Capacity'] ?? 1),
-          points: Number(row['Points'] ?? 1),
+          points: Number(firstPresent(row, HOURS_COLUMNS) ?? 1),
           jotformLabel: row['Jotform Label'] ? String(row['Jotform Label']) : undefined
         });
       }
@@ -152,28 +172,21 @@ export function parseExcelFile(buffer: ArrayBuffer): ParsedData {
       const prefsSheet = workbook.Sheets['Prefs'];
       const prefsData = XLSX.utils.sheet_to_json<Record<string, unknown>>(prefsSheet);
 
-      // Get shift IDs from column headers (everything except Volunteer and PreAssignedPoints)
+      // Every column that is not a known field is treated as a shift id.
       const headers = XLSX.utils.sheet_to_json<string[]>(prefsSheet, { header: 1 })[0] || [];
+      const reservedColumns = new Set<string>(['Volunteer', ...PRE_ASSIGNED_COLUMNS]);
       const shiftIdColumns = headers
         .map((h, i) => ({ header: String(h), index: i }))
-        .filter(({ header }) =>
-          header !== 'Volunteer' &&
-          header !== 'PreAssignedPoints' &&
-          header !== 'MinPoints' &&  // Still filter out old column name for backwards compatibility
-          header.trim() !== ''
-        );
+        .filter(({ header }) => !reservedColumns.has(header) && header.trim() !== '');
 
       for (const row of prefsData) {
         const name = String(row['Volunteer'] ?? '').trim();
         if (!name) continue;
 
-        // Read PreAssignedPoints (default to 0 if not specified)
-        // Also check for old MinPoints column and convert: if they had MinPoints < globalMin,
-        // we can't perfectly convert without knowing globalMin, so just use 0
-        const preAssignedVal = row['PreAssignedPoints'];
-        const preAssignedPoints = preAssignedVal !== undefined && preAssignedVal !== '' && preAssignedVal !== null
-          ? Number(preAssignedVal)
-          : 0;
+        // Hours already worked outside this tool, defaulting to none. Older
+        // files spell this "PreAssignedPoints"; older still, "MinPoints".
+        const preAssignedVal = firstPresent(row, PRE_ASSIGNED_COLUMNS);
+        const preAssignedPoints = preAssignedVal !== undefined ? Number(preAssignedVal) : 0;
 
         const preferences = new Map<string, number>();
 

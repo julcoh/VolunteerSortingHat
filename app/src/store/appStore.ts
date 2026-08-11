@@ -59,6 +59,10 @@ interface AppState {
   clearSolverProgress: () => void;
   setSolverResult: (result: SolverResult | null) => void;
 
+  // Stops the running solve. Null when nothing is running.
+  cancelSolve: (() => void) | null;
+  setCancelSolve: (cancel: (() => void) | null) => void;
+
   // Computed results
   getShiftAssignments: () => ShiftAssignment[];
   getVolunteerRosters: () => VolunteerRoster[];
@@ -175,6 +179,9 @@ export const useAppStore = create<AppState>((set, get) => ({
   solverStatus: 'idle',
   solverProgress: [],
   solverResult: null,
+
+  cancelSolve: null,
+  setCancelSolve: (cancel) => set({ cancelSolve: cancel }),
 
   setSolverStatus: (status) => set({ solverStatus: status }),
   addSolverProgress: (message) => set((state) => ({

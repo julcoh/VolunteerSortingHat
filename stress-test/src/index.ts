@@ -137,6 +137,7 @@ function generateReport(summaries: Map<string, ScenarioSummary>, failures: Faile
     lines.push(`- Pre-assigned %: ${config.preAssignedPercent}%`);
     lines.push(`- Preference correlation: ${config.preferenceCorrelation}`);
     lines.push(`- Forbid back-to-back: ${config.forbidBackToBack}`);
+    lines.push(`- Allow relaxation: ${process.env.RELAX === '1' || config.allowRelaxation === true}`);
     lines.push('');
     lines.push(`**Results:**`);
     lines.push(`- Success: ${s.successCount}/${s.totalRuns} (${s.successRate.toFixed(1)}%)`);

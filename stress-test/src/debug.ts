@@ -1,5 +1,6 @@
 import { generateTestData } from './dataGenerator';
-import { solveShiftAssignment } from './solver';
+import { solveShiftAssignment } from '../../app/src/lib/solver/shiftSolver';
+import { loadHighs } from '../../app/src/lib/solver/loadHighs.node';
 import { ScenarioConfig } from './types';
 
 const BASELINE: ScenarioConfig = {
@@ -39,23 +40,25 @@ async function debug() {
   console.log('\nRunning solver...');
 
   try {
+    const startTime = Date.now();
+    const highs = await loadHighs();
     const result = await solveShiftAssignment({
       shifts,
       volunteers,
       settings,
-      onProgress: (msg) => console.log(`  [Solver] ${msg}`)
+      highs,
+      onProgress: (msg) => console.log(`  [Solver] ${typeof msg === 'string' ? msg : msg.message}`)
     });
 
     console.log('\n=== Result ===');
     console.log(`Status: ${result.status}`);
     console.log(`Phase: ${result.phase}`);
     console.log(`Message: ${result.message}`);
-    console.log(`Solve time: ${result.solveTimeMs}ms`);
-    console.log(`Binary search iterations: ${result.binarySearchIterations}`);
+    console.log(`Solve time: ${Date.now() - startTime}ms`);
     console.log(`Assignments: ${result.assignments.length}`);
 
-    if (result.usedRelaxedConstraints) {
-      console.log(`Used relaxed constraints: ${result.usedRelaxedConstraints}`);
+    if (result.relaxation) {
+      console.log(`Used relaxed constraints: ${result.relaxation.level}`);
     }
   } catch (error) {
     console.error('\n=== ERROR ===');

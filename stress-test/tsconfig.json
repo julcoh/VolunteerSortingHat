@@ -4,7 +4,9 @@
     "module": "CommonJS",
     "lib": ["ES2020"],
     "outDir": "./dist",
-    "rootDir": "./src",
+    // Sources reach into ../app/src for the shared solver, so the compilation
+    // root has to sit above both packages.
+    "rootDir": "..",
     "strict": true,
     "esModuleInterop": true,
     "skipLibCheck": true,

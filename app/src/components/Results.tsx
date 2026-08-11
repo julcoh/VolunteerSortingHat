@@ -1,8 +1,7 @@
 import { useState, useMemo } from 'react';
 import { useAppStore } from '../store/appStore';
 import * as XLSX from 'xlsx';
-import { jsPDF } from 'jspdf';
-import autoTable from 'jspdf-autotable';
+import type { jsPDF } from 'jspdf';
 
 type Tab = 'shifts' | 'roster' | 'audit' | 'summary';
 
@@ -11,8 +10,12 @@ interface VolunteerWarning {
   totalPoints: number;
   numShifts: number;
   belowMinPoints: boolean;
+  aboveMaxPoints: boolean;
   aboveMaxShifts: boolean;
+  missedGuarantee: boolean;
+  bestRank: number | null;
   expectedMinPoints: number;
+  expectedMaxPoints: number;
   expectedMaxShifts: number;
 }
 
@@ -37,31 +40,50 @@ export function Results() {
   const totalAssignments = solverResult?.assignments.length ?? 0;
   const shiftsFullyStaffed = shiftAssignments.filter(s => s.volunteers.length >= s.capacity).length;
 
-  // Calculate volunteer warnings when relaxation was used
+  // Who ended up outside the rules the user asked for - whether that came from
+  // relaxation they enabled, or from the solver loosening things automatically
+  // to avoid failing outright. Both paths have to name names: a banner saying
+  // "some people are working extra hours" is not transparency on its own.
   const volunteerWarnings = useMemo((): VolunteerWarning[] => {
-    if (!solverResult?.relaxation || !settings) return [];
+    if (!settings) return [];
+    if (!solverResult?.relaxation && !solverResult?.autoAdjustments) return [];
 
     const warnings: VolunteerWarning[] = [];
     const volByName = new Map(volunteers.map(v => [v.name, v]));
+    const guaranteeLowered = solverResult.autoAdjustments?.guaranteeLoweredTo !== undefined;
 
     for (const roster of volunteerRosters) {
       const vol = volByName.get(roster.name);
       if (!vol) continue;
 
-      // Calculate what this volunteer's effective min was
+      // Calculate what this volunteer's effective band was
       const effectiveMin = Math.max(0, settings.minPoints - vol.preAssignedPoints);
+      const effectiveMax = effectiveMin + settings.maxOver;
 
-      const belowMinPoints = roster.totalPoints < effectiveMin;
+      const belowMinPoints = roster.totalPoints < effectiveMin - 0.001;
+      const aboveMaxPoints = roster.totalPoints > effectiveMax + 0.001;
       const aboveMaxShifts = roster.shifts.length > settings.maxShifts;
 
-      if (belowMinPoints || aboveMaxShifts) {
+      // Did they get the shift quality they were promised?
+      const ranks = roster.shifts
+        .map(id => vol.preferences.get(id))
+        .filter((r): r is number => r !== undefined);
+      const bestRank = ranks.length > 0 ? Math.min(...ranks) : null;
+      const missedGuarantee = guaranteeLowered && settings.guaranteeLevel > 0 &&
+        (bestRank === null || bestRank > settings.guaranteeLevel);
+
+      if (belowMinPoints || aboveMaxPoints || aboveMaxShifts || missedGuarantee) {
         warnings.push({
           name: roster.name,
           totalPoints: roster.totalPoints,
           numShifts: roster.shifts.length,
           belowMinPoints,
+          aboveMaxPoints,
           aboveMaxShifts,
+          missedGuarantee,
+          bestRank,
           expectedMinPoints: effectiveMin,
+          expectedMaxPoints: effectiveMax,
           expectedMaxShifts: settings.maxShifts
         });
       }
@@ -73,6 +95,24 @@ export function Results() {
   // Helper to get warning details for a volunteer
   const getWarningFor = (name: string): VolunteerWarning | undefined => {
     return volunteerWarnings.find(w => w.name === name);
+  };
+
+  // Plain-language list of everything that went outside the rules for someone.
+  const describeWarning = (w: VolunteerWarning): string => {
+    const issues: string[] = [];
+    if (w.belowMinPoints) issues.push(`below minimum hours (${w.expectedMinPoints})`);
+    if (w.aboveMaxPoints) issues.push(`above maximum hours (${w.expectedMaxPoints})`);
+    if (w.aboveMaxShifts) issues.push(`above maximum shifts (${w.expectedMaxShifts})`);
+    if (w.missedGuarantee) {
+      issues.push(
+        w.bestRank === null
+          ? 'got no shift they ranked'
+          : `best shift was their #${w.bestRank}, outside the top ${settings.guaranteeLevel} guarantee`
+      );
+    }
+    if (issues.length === 0) return '';
+    return issues[0].charAt(0).toUpperCase() + issues[0].slice(1) +
+      (issues.length > 1 ? '; ' + issues.slice(1).join('; ') : '');
   };
 
   // Calculate comprehensive metrics
@@ -171,7 +211,7 @@ export function Results() {
       ? (totalShiftsFromPrefs / totalAssignmentsCount) * 100
       : 0;
 
-    // Points distribution
+    // Hours distribution
     const pointsArray = volunteerRosters.map(r => r.totalPoints);
     const avgPoints = pointsArray.length > 0 ? pointsArray.reduce((a, b) => a + b, 0) / pointsArray.length : 0;
     const minPoints = pointsArray.length > 0 ? Math.min(...pointsArray) : 0;
@@ -208,7 +248,7 @@ export function Results() {
       pctAssignmentsFromPrefs,
       volunteersWithFallback,
       volunteersAllFromPrefs,
-      // Points metrics
+      // Hours metrics
       avgPoints,
       minPoints,
       maxPoints,
@@ -302,16 +342,19 @@ export function Results() {
       [''],
       ['Phase 1: Preference Optimization'],
       ['- Uses binary search to find the highest achievable minimum average satisfaction'],
-      ['- Each volunteer is guaranteed to receive shifts that maximize their average happiness'],
-      ['- Satisfaction score: Rank 1 = 5 points, Rank 2 = 4 points, ..., Rank 5 = 1 point per shift'],
+      ['- Makes the least well-matched volunteer as well matched as possible'],
+      ['- Satisfaction score: Rank 1 = 5 hours, Rank 2 = 4, ..., Rank 5 = 1 hour per shift'],
+      ['- Choices beyond 5th score a small amount, so they still beat an unranked shift'],
       [''],
       ['Phase 2: Hard-Fill (if needed)'],
       ['- Ensures all shift slots are filled even if some volunteers must take unpreferred shifts'],
-      ['- Maintains fairness constraints while guaranteeing full coverage'],
+      ['- Carries Phase 1\'s fairness level forward, giving up as little of it as possible'],
+      ['- If no schedule can staff every shift within the settings, the settings are'],
+      ['  loosened automatically and the changes are recorded in this report'],
       [''],
       ['=== SETTINGS USED ==='],
-      ['Minimum Points per Volunteer:', settings.minPoints],
-      ['Maximum Points Over Minimum:', settings.maxOver],
+      ['Minimum Hours per Volunteer:', settings.minPoints],
+      ['Maximum Hours Over Minimum:', settings.maxOver],
       ['Maximum Shifts per Volunteer:', settings.maxShifts],
       ['Preference Guarantee Level:', settings.guaranteeLevel > 0 ? `Top ${settings.guaranteeLevel}` : 'None'],
       ['Back-to-Back Shifts:', settings.forbidBackToBack ? 'Forbidden' : 'Minimized'],
@@ -325,8 +368,70 @@ export function Results() {
       ['Shifts Fully Staffed:', `${shiftsFullyStaffed}/${shifts.length}`],
       ['Volunteers Assigned:', volunteers.length],
       [''],
-      ['=== FAIRNESS METRICS ==='],
     ];
+
+    // Anything that differs from what the settings promised has to travel with
+    // the file, not just appear on screen - this sheet is what gets shared.
+    if (solverResult?.fairness && solverResult.fairness.achievedFloor > 0) {
+      const { achievedFloor, usedFloor } = solverResult.fairness;
+      reportData.push(['=== FAIRNESS CARRIED INTO THE FILL PHASE ===']);
+      reportData.push(['Best achievable match level (per shift):', achievedFloor.toFixed(2)]);
+      reportData.push(['Level actually delivered:', usedFloor.toFixed(2)]);
+      reportData.push([
+        'Interpretation:',
+        usedFloor >= achievedFloor - 0.001
+          ? 'Full fairness preserved while staffing every shift'
+          : `Staffing every shift required giving up ${(achievedFloor - usedFloor).toFixed(2)} of the achievable level`
+      ]);
+      reportData.push(['']);
+    }
+
+    if (solverResult?.autoAdjustments) {
+      reportData.push(['=== SETTINGS LOOSENED AUTOMATICALLY ===']);
+      reportData.push(['No schedule could staff every shift within the settings above.']);
+      reportData.push(['Rather than returning nothing, these were relaxed:']);
+      if (solverResult.autoAdjustments.maxOverIncrease !== undefined) {
+        reportData.push([
+          'Extra hours allowed per person:',
+          `+${solverResult.autoAdjustments.maxOverIncrease}`
+        ]);
+      }
+      if (solverResult.autoAdjustments.guaranteeLoweredTo !== undefined) {
+        reportData.push([
+          'Preference guarantee delivered:',
+          solverResult.autoAdjustments.guaranteeLoweredTo === 0
+            ? 'None - not everyone received a shift they ranked'
+            : `Top ${solverResult.autoAdjustments.guaranteeLoweredTo} (requested: top ${settings.guaranteeLevel})`
+        ]);
+      }
+      reportData.push(['Volunteers affected:', volunteerWarnings.length]);
+      reportData.push(['']);
+    }
+
+    if (solverResult?.relaxation) {
+      reportData.push(['=== CONSTRAINT RELAXATION USED ===']);
+      reportData.push(['Relaxation level:', solverResult.relaxation.level]);
+      reportData.push([
+        'Minimum hours applied:',
+        `${Math.round(solverResult.relaxation.minPointsMultiplier * 100)}% of ${solverResult.relaxation.originalMinPoints}`
+      ]);
+      reportData.push([
+        'Maximum shifts applied:',
+        `${Math.round(solverResult.relaxation.maxShiftsMultiplier * 100)}% of ${solverResult.relaxation.originalMaxShifts}`
+      ]);
+      reportData.push(['Volunteers affected:', volunteerWarnings.length]);
+      reportData.push(['']);
+    }
+
+    if (solverResult?.timeLimited) {
+      reportData.push(['=== TIME LIMIT REACHED ===']);
+      reportData.push(['The optimizer stopped searching for further improvements before it']);
+      reportData.push(['had exhausted the possibilities. This schedule is valid and respects']);
+      reportData.push(['the settings recorded above; a slightly better one may exist.']);
+      reportData.push(['']);
+    }
+
+    reportData.push(['=== FAIRNESS METRICS ===']);
 
     if (metrics) {
       reportData.push(
@@ -349,8 +454,21 @@ export function Results() {
       );
     }
 
+    if (volunteerWarnings.length > 0) {
+      reportData.push(
+        [''],
+        ['=== VOLUNTEERS OUTSIDE THE ORIGINAL SETTINGS ==='],
+        ['Named so the effect of the loosening above is visible, not just its size.'],
+        [''],
+        ['Volunteer', 'Hours', 'Shifts', 'What differs']
+      );
+      for (const w of volunteerWarnings) {
+        reportData.push([w.name, w.totalPoints, w.numShifts, describeWarning(w)]);
+      }
+    }
+
     const reportSheet = XLSX.utils.aoa_to_sheet(reportData);
-    reportSheet['!cols'] = [{ wch: 35 }, { wch: 20 }];
+    reportSheet['!cols'] = [{ wch: 38 }, { wch: 22 }, { wch: 10 }, { wch: 60 }];
     XLSX.utils.book_append_sheet(wb, reportSheet, 'Report');
 
     // ===== SHIFT ASSIGNMENTS SHEET =====
@@ -359,7 +477,7 @@ export function Results() {
         ShiftID: s.shiftId,
         Role: s.role,
         Capacity: s.capacity,
-        Points: s.points
+        Hours: s.points
       };
       s.volunteers.forEach((v, i) => {
         row[`Volunteer${i + 1}`] = v;
@@ -373,7 +491,7 @@ export function Results() {
     const rosterData = volunteerRosters.map(r => {
       const row: Record<string, unknown> = {
         Volunteer: r.name,
-        TotalPoints: r.totalPoints,
+        TotalHours: r.totalPoints,
         NumShifts: r.shifts.length
       };
       r.shifts.forEach((sId, i) => {
@@ -391,7 +509,7 @@ export function Results() {
       const volMetrics = metrics?.volunteerMetrics.get(a.volunteer);
       return {
         Volunteer: a.volunteer,
-        TotalPoints: a.totalPoints,
+        TotalHours: a.totalPoints,
         NumShifts: a.numShifts,
         Satisfaction: volMetrics?.satisfaction ?? 0,
         'Avg/Shift': volMetrics?.avgSatisfaction.toFixed(2) ?? '-',
@@ -411,7 +529,15 @@ export function Results() {
     XLSX.writeFile(wb, 'shift_assignments.xlsx');
   };
 
-  const exportDailyShiftsPDF = () => {
+  const exportDailyShiftsPDF = async () => {
+    // jsPDF and its html2canvas dependency are ~360 kB and are only needed
+    // when someone actually asks for a PDF, so they load on demand rather
+    // than sitting in the initial bundle.
+    const [{ jsPDF }, { default: autoTable }] = await Promise.all([
+      import('jspdf'),
+      import('jspdf-autotable')
+    ]);
+
     const doc = new jsPDF();
 
     // Get assignment map
@@ -489,7 +615,7 @@ export function Results() {
         columnStyles: {
           0: { cellWidth: 35 }, // Time
           1: { cellWidth: 30 }, // Role
-          2: { cellWidth: 12, halign: 'center' }, // Points
+          2: { cellWidth: 12, halign: 'center' }, // Hours
         },
         styles: {
           cellPadding: 2,
@@ -568,6 +694,70 @@ export function Results() {
         </p>
       </div>
 
+      {/* Automatic adjustments - filling every shift needed the rules loosened */}
+      {solverResult?.autoAdjustments && (
+        <div className="mb-6 p-4 rounded-lg bg-amber-100 dark:bg-amber-900/40 border border-amber-300 dark:border-amber-700">
+          <div className="flex items-start gap-3">
+            <svg className="w-6 h-6 text-amber-600 dark:text-amber-400 flex-shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+            </svg>
+            <div>
+              <h3 className="font-semibold text-amber-800 dark:text-amber-200">
+                Your settings had to be loosened to fill every shift
+              </h3>
+              <p className="text-amber-700 dark:text-amber-300 mt-1">
+                There was no way to staff every slot within the settings you chose, so rather
+                than give you nothing, these were adjusted:
+              </p>
+              <ul className="text-amber-700 dark:text-amber-300 mt-2 list-disc list-inside space-y-1">
+                {solverResult.autoAdjustments.maxOverIncrease !== undefined && (
+                  <li>
+                    Some people are working up to {solverResult.autoAdjustments.maxOverIncrease} extra
+                    hour{solverResult.autoAdjustments.maxOverIncrease === 1 ? '' : 's'} above the normal maximum
+                  </li>
+                )}
+                {solverResult.autoAdjustments.guaranteeLoweredTo !== undefined && (
+                  <li>
+                    {solverResult.autoAdjustments.guaranteeLoweredTo === 0
+                      ? 'Not everyone could be given one of their ranked shifts'
+                      : `The preference guarantee was widened to "one of your top ${solverResult.autoAdjustments.guaranteeLoweredTo}"`}
+                  </li>
+                )}
+              </ul>
+              <div className="mt-3 text-sm text-amber-600 dark:text-amber-400">
+                To avoid this, add volunteers, reduce shift capacity, or ask people to spread
+                their preferences more widely.
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Search stopped on the clock rather than on the answer */}
+      {solverResult?.timeLimited && (
+        <div className="mb-6 p-4 rounded-lg bg-gray-100 dark:bg-gray-800 border border-gray-300 dark:border-gray-600">
+          <p className="text-gray-700 dark:text-gray-300">
+            <strong>Note:</strong> this schedule took a while to work out, so the tool
+            stopped looking for further improvements. Everything below is valid and
+            respects your settings - there may just be a slightly better arrangement
+            it did not have time to find.
+          </p>
+        </div>
+      )}
+
+      {/* Fairness carried over from the preference phase */}
+      {solverResult?.fairness && solverResult.fairness.achievedFloor > 0 &&
+        solverResult.fairness.usedFloor < solverResult.fairness.achievedFloor && (
+        <div className="mb-6 p-4 rounded-lg bg-blue-50 dark:bg-blue-900/30 border border-blue-200 dark:border-blue-800">
+          <p className="text-blue-800 dark:text-blue-300">
+            <strong>Fairness note:</strong> the best achievable "everyone gets at least this
+            good a match" level was {solverResult.fairness.achievedFloor.toFixed(2)} out of 5,
+            but filling every shift meant settling for {solverResult.fairness.usedFloor.toFixed(2)}.
+            A few people did worse than they strictly had to so that no slot was left empty.
+          </p>
+        </div>
+      )}
+
       {/* Relaxation Warning Banner */}
       {solverResult?.relaxation && (
         <div className="mb-6 p-4 rounded-lg bg-orange-100 dark:bg-orange-900/40 border border-orange-300 dark:border-orange-700">
@@ -583,7 +773,7 @@ export function Results() {
               <ul className="text-orange-700 dark:text-orange-300 mt-2 list-disc list-inside space-y-1">
                 {solverResult.relaxation.minPointsMultiplier < 1 && (
                   <li>
-                    Minimum points reduced to {Math.round(solverResult.relaxation.minPointsMultiplier * 100)}% of target
+                    Minimum hours reduced to {Math.round(solverResult.relaxation.minPointsMultiplier * 100)}% of target
                     {solverResult.relaxation.minPointsMultiplier === 0 && ' (no minimum enforced)'}
                   </li>
                 )}
@@ -599,7 +789,7 @@ export function Results() {
                 </p>
               )}
               <div className="mt-3 text-sm text-orange-600 dark:text-orange-400">
-                <strong>Suggestions:</strong> Consider adding more volunteers, reducing minimum points, or checking for too many overlapping shifts.
+                <strong>Suggestions:</strong> Consider adding more volunteers, reducing minimum hours, or checking for too many overlapping shifts.
               </div>
             </div>
           </div>
@@ -740,22 +930,22 @@ export function Results() {
             </div>
           )}
 
-          {/* Points Distribution */}
+          {/* Hours Distribution */}
           {metrics && (
             <div className="col-span-full md:col-span-2 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg p-5 shadow-sm">
-              <h3 className="text-lg font-semibold text-gray-700 dark:text-gray-200 mb-4">Points Distribution</h3>
+              <h3 className="text-lg font-semibold text-gray-700 dark:text-gray-200 mb-4">Hours Distribution</h3>
               <div className="grid grid-cols-3 gap-4 mb-4">
                 <div className="text-center">
                   <div className="text-2xl font-bold text-gray-700 dark:text-gray-300">{metrics.minPoints}</div>
-                  <div className="text-sm text-gray-500 dark:text-gray-400">Min Points</div>
+                  <div className="text-sm text-gray-500 dark:text-gray-400">Min Hours</div>
                 </div>
                 <div className="text-center">
                   <div className="text-2xl font-bold text-blue-600 dark:text-blue-400">{metrics.avgPoints.toFixed(1)}</div>
-                  <div className="text-sm text-gray-500 dark:text-gray-400">Avg Points</div>
+                  <div className="text-sm text-gray-500 dark:text-gray-400">Avg Hours</div>
                 </div>
                 <div className="text-center">
                   <div className="text-2xl font-bold text-gray-700 dark:text-gray-300">{metrics.maxPoints}</div>
-                  <div className="text-sm text-gray-500 dark:text-gray-400">Max Points</div>
+                  <div className="text-sm text-gray-500 dark:text-gray-400">Max Hours</div>
                 </div>
               </div>
               <div className="pt-3 border-t border-gray-100 dark:border-gray-700">
@@ -937,14 +1127,16 @@ export function Results() {
                 Affected Volunteers ({volunteerWarnings.length})
               </h3>
               <p className="text-sm text-orange-700 dark:text-orange-300 mb-4">
-                These volunteers have assignments outside the normal constraints due to relaxation:
+                {solverResult?.autoAdjustments
+                  ? 'Every shift could only be staffed by loosening your settings. These people are the ones it affected:'
+                  : 'These volunteers have assignments outside the normal constraints due to relaxation:'}
               </p>
               <div className="overflow-x-auto">
                 <table className="min-w-full text-sm">
                   <thead>
                     <tr className="border-b border-orange-200 dark:border-orange-700">
                       <th className="px-3 py-2 text-left text-orange-800 dark:text-orange-200">Volunteer</th>
-                      <th className="px-3 py-2 text-center text-orange-800 dark:text-orange-200">Points</th>
+                      <th className="px-3 py-2 text-center text-orange-800 dark:text-orange-200">Hours</th>
                       <th className="px-3 py-2 text-center text-orange-800 dark:text-orange-200">Shifts</th>
                       <th className="px-3 py-2 text-left text-orange-800 dark:text-orange-200">Issue</th>
                     </tr>
@@ -953,20 +1145,17 @@ export function Results() {
                     {volunteerWarnings.map((w) => (
                       <tr key={w.name} className="border-b border-orange-100 dark:border-orange-800">
                         <td className="px-3 py-2 font-medium text-orange-900 dark:text-orange-100">{w.name}</td>
-                        <td className={`px-3 py-2 text-center ${w.belowMinPoints ? 'text-red-600 dark:text-red-400 font-bold' : 'text-orange-700 dark:text-orange-300'}`}>
+                        <td className={`px-3 py-2 text-center ${w.belowMinPoints || w.aboveMaxPoints ? 'text-red-600 dark:text-red-400 font-bold' : 'text-orange-700 dark:text-orange-300'}`}>
                           {w.totalPoints}
                           {w.belowMinPoints && <span className="text-xs ml-1">(min: {w.expectedMinPoints})</span>}
+                          {w.aboveMaxPoints && <span className="text-xs ml-1">(max: {w.expectedMaxPoints})</span>}
                         </td>
                         <td className={`px-3 py-2 text-center ${w.aboveMaxShifts ? 'text-red-600 dark:text-red-400 font-bold' : 'text-orange-700 dark:text-orange-300'}`}>
                           {w.numShifts}
                           {w.aboveMaxShifts && <span className="text-xs ml-1">(max: {w.expectedMaxShifts})</span>}
                         </td>
                         <td className="px-3 py-2 text-orange-700 dark:text-orange-300">
-                          {w.belowMinPoints && w.aboveMaxShifts
-                            ? 'Below min points & above max shifts'
-                            : w.belowMinPoints
-                            ? 'Below minimum points'
-                            : 'Above maximum shifts'}
+                          {describeWarning(w)}
                         </td>
                       </tr>
                     ))}
@@ -987,7 +1176,7 @@ export function Results() {
                 <th className="px-3 py-2 text-left border-b border-gray-200 dark:border-gray-600 text-gray-700 dark:text-gray-300">Role</th>
                 <th className="px-3 py-2 text-center border-b border-gray-200 dark:border-gray-600 text-gray-700 dark:text-gray-300">Capacity</th>
                 <th className="px-3 py-2 text-center border-b border-gray-200 dark:border-gray-600 text-gray-700 dark:text-gray-300">Filled</th>
-                <th className="px-3 py-2 text-center border-b border-gray-200 dark:border-gray-600 text-gray-700 dark:text-gray-300">Points</th>
+                <th className="px-3 py-2 text-center border-b border-gray-200 dark:border-gray-600 text-gray-700 dark:text-gray-300">Hours</th>
                 <th className="px-3 py-2 text-left border-b border-gray-200 dark:border-gray-600 text-gray-700 dark:text-gray-300">Assigned Volunteers</th>
               </tr>
             </thead>
@@ -1019,7 +1208,7 @@ export function Results() {
             <thead className="bg-gray-50 dark:bg-gray-700">
               <tr>
                 <th className="px-3 py-2 text-left border-b border-gray-200 dark:border-gray-600 text-gray-700 dark:text-gray-300">Volunteer</th>
-                <th className="px-3 py-2 text-center border-b border-gray-200 dark:border-gray-600 text-gray-700 dark:text-gray-300">Total Points</th>
+                <th className="px-3 py-2 text-center border-b border-gray-200 dark:border-gray-600 text-gray-700 dark:text-gray-300">Total Hours</th>
                 <th className="px-3 py-2 text-center border-b border-gray-200 dark:border-gray-600 text-gray-700 dark:text-gray-300"># Shifts</th>
                 <th className="px-3 py-2 text-center border-b border-gray-200 dark:border-gray-600 text-gray-700 dark:text-gray-300">Rank Hits (1-5)</th>
                 <th className="px-3 py-2 text-left border-b border-gray-200 dark:border-gray-600 text-gray-700 dark:text-gray-300">Assigned Shifts</th>
@@ -1033,14 +1222,17 @@ export function Results() {
                 <tr key={r.name} className={`hover:bg-gray-50 dark:hover:bg-gray-700 ${hasWarning ? 'bg-orange-50 dark:bg-orange-900/20' : ''}`}>
                   <td className="px-3 py-2 border-b border-gray-200 dark:border-gray-700 font-medium text-gray-800 dark:text-gray-200">
                     {hasWarning && (
-                      <span className="inline-block w-2 h-2 rounded-full bg-orange-500 mr-2" title="Affected by constraint relaxation" />
+                      <span className="inline-block w-2 h-2 rounded-full bg-orange-500 mr-2" title="Assignment falls outside your original settings - see Affected Volunteers" />
                     )}
                     {r.name}
                   </td>
-                  <td className={`px-3 py-2 border-b border-gray-200 dark:border-gray-700 text-center ${warning?.belowMinPoints ? 'text-red-600 dark:text-red-400 font-bold' : 'text-gray-700 dark:text-gray-300'}`}>
+                  <td className={`px-3 py-2 border-b border-gray-200 dark:border-gray-700 text-center ${warning?.belowMinPoints || warning?.aboveMaxPoints ? 'text-red-600 dark:text-red-400 font-bold' : 'text-gray-700 dark:text-gray-300'}`}>
                     {r.totalPoints}
                     {warning?.belowMinPoints && (
                       <span className="text-xs text-red-500 dark:text-red-400 ml-1">(min: {warning.expectedMinPoints})</span>
+                    )}
+                    {warning?.aboveMaxPoints && (
+                      <span className="text-xs text-red-500 dark:text-red-400 ml-1">(max: {warning.expectedMaxPoints})</span>
                     )}
                   </td>
                   <td className={`px-3 py-2 border-b border-gray-200 dark:border-gray-700 text-center ${warning?.aboveMaxShifts ? 'text-red-600 dark:text-red-400 font-bold' : 'text-gray-700 dark:text-gray-300'}`}>
@@ -1074,7 +1266,7 @@ export function Results() {
             <thead className="bg-gray-50 dark:bg-gray-700">
               <tr>
                 <th className="px-3 py-2 text-left border-b border-gray-200 dark:border-gray-600 text-gray-700 dark:text-gray-300">Volunteer</th>
-                <th className="px-3 py-2 text-center border-b border-gray-200 dark:border-gray-600 text-gray-700 dark:text-gray-300">Points</th>
+                <th className="px-3 py-2 text-center border-b border-gray-200 dark:border-gray-600 text-gray-700 dark:text-gray-300">Hours</th>
                 <th className="px-3 py-2 text-center border-b border-gray-200 dark:border-gray-600 text-gray-700 dark:text-gray-300"># Shifts</th>
                 <th className="px-3 py-2 text-center border-b border-gray-200 dark:border-gray-600 bg-indigo-50 dark:bg-indigo-900/30 border-l border-indigo-200 dark:border-indigo-700 text-gray-700 dark:text-gray-300" title="Total satisfaction score">Satisfaction</th>
                 <th className="px-3 py-2 text-center border-b border-gray-200 dark:border-gray-600 bg-indigo-50 dark:bg-indigo-900/30 text-gray-700 dark:text-gray-300" title="Average satisfaction per shift">Avg/Shift</th>
@@ -1096,11 +1288,11 @@ export function Results() {
                 <tr key={a.volunteer} className={`hover:bg-gray-50 dark:hover:bg-gray-700 ${hasWarning ? 'bg-orange-50 dark:bg-orange-900/20' : ''}`}>
                   <td className="px-3 py-2 border-b border-gray-200 dark:border-gray-700 font-medium text-gray-800 dark:text-gray-200">
                     {hasWarning && (
-                      <span className="inline-block w-2 h-2 rounded-full bg-orange-500 mr-2" title="Affected by constraint relaxation" />
+                      <span className="inline-block w-2 h-2 rounded-full bg-orange-500 mr-2" title="Assignment falls outside your original settings - see Affected Volunteers" />
                     )}
                     {a.volunteer}
                   </td>
-                  <td className={`px-3 py-2 border-b border-gray-200 dark:border-gray-700 text-center ${warning?.belowMinPoints ? 'text-red-600 dark:text-red-400 font-bold' : 'text-gray-700 dark:text-gray-300'}`}>
+                  <td className={`px-3 py-2 border-b border-gray-200 dark:border-gray-700 text-center ${warning?.belowMinPoints || warning?.aboveMaxPoints ? 'text-red-600 dark:text-red-400 font-bold' : 'text-gray-700 dark:text-gray-300'}`}>
                     {a.totalPoints}
                   </td>
                   <td className={`px-3 py-2 border-b border-gray-200 dark:border-gray-700 text-center ${warning?.aboveMaxShifts ? 'text-red-600 dark:text-red-400 font-bold' : 'text-gray-700 dark:text-gray-300'}`}>

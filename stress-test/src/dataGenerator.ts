@@ -229,13 +229,25 @@ export function generateTestData(
   }
 
   // Build settings
+  const maxOver = Math.max(2, Math.ceil(minPoints * 0.3));  // ~30% flexibility
+  const maxShifts = Math.ceil(minPoints / 1) + 3;  // Enough to hit points + buffer
+  const guaranteeLevel = Math.min(5, config.prefsPerVolunteer);  // Top 5 or fewer
+
   const settings: Settings = {
     minPoints,
-    maxOver: Math.max(2, Math.ceil(minPoints * 0.3)),  // ~30% flexibility
-    maxShifts: Math.ceil(minPoints / 1) + 3,  // Enough to hit points + buffer
+    maxOver,
+    maxShifts,
     forbidBackToBack: config.forbidBackToBack,
     backToBackGap: 2,
-    guaranteeLevel: Math.min(5, config.prefsPerVolunteer),  // Top 5 or fewer
+    guaranteeLevel,
+    // Mirrors the app's default (off) unless the scenario or RELAX=1 says otherwise.
+    allowRelaxation: process.env.RELAX === '1' || config.allowRelaxation === true,
+    // The app fills these in from auto-detection; the harness sets its own
+    // parameters directly, so they just mirror the chosen values.
+    detectedGuarantee: guaranteeLevel,
+    detectedMinPoints: { min: 0, max: minPoints * 2, recommended: minPoints },
+    detectedMaxOver: { min: 0, max: maxOver * 2, recommended: maxOver },
+    detectedMaxShifts: { min: 1, max: maxShifts * 2, recommended: maxShifts },
     seed
   };
 

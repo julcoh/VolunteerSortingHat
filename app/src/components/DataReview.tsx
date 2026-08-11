@@ -1,6 +1,7 @@
 import { useState, useMemo } from 'react';
 import { useAppStore } from '../store/appStore';
-import { solveShiftAssignment } from '../lib/solver/shiftSolver';
+import { runSolver, SolveCancelled } from '../lib/solver/solverClient';
+import { checkSettingsFeasibility } from '../lib/solver/feasibilityChecker';
 
 interface ValidationIssue {
   type: 'error' | 'warning';
@@ -23,7 +24,8 @@ export function DataReview() {
     setSolverStatus,
     addSolverProgress,
     clearSolverProgress,
-    setSolverResult
+    setSolverResult,
+    setCancelSolve
   } = useAppStore();
 
   const [showAdvanced, setShowAdvanced] = useState(false);
@@ -172,6 +174,13 @@ export function DataReview() {
     return issues;
   }, [shifts, volunteers, settings.minPoints]);
 
+  // Live check on the settings themselves, so a slider dragged into an
+  // impossible combination says so immediately rather than after a solve.
+  const settingsCheck = useMemo(
+    () => checkSettingsFeasibility(volunteers, shifts, settings),
+    [volunteers, shifts, settings]
+  );
+
   const hasErrors = validationIssues.some(i => i.type === 'error');
   const [showValidationDetails, setShowValidationDetails] = useState<string | null>(null);
 
@@ -180,18 +189,26 @@ export function DataReview() {
     setSolverStatus('running');
     clearSolverProgress();
 
-    // Yield to browser to render the solving screen before starting the solver
-    await new Promise(resolve => setTimeout(resolve, 50));
-
     try {
-      const result = await solveShiftAssignment({
+      // Runs in a Web Worker, so the page stays responsive and progress
+      // updates appear while the solver is working.
+      const result = await runSolver({
         shifts,
         volunteers,
         settings,
-        onProgress: (msg) => addSolverProgress(msg)
+        onProgress: (msg) => addSolverProgress(msg),
+        onCancelHandle: (cancel) => setCancelSolve(cancel)
       });
+      setCancelSolve(null);
       setSolverResult(result);
     } catch (error) {
+      setCancelSolve(null);
+      // Stopping it yourself is not a failure - go back to Review untouched.
+      if (error instanceof SolveCancelled) {
+        setSolverStatus('idle');
+        setStep('review');
+        return;
+      }
       setSolverResult({
         status: 'error',
         phase: 1,
@@ -339,7 +356,7 @@ export function DataReview() {
               <span className="font-medium text-gray-800 dark:text-gray-200">{totalCapacity}</span>
             </div>
             <div className="flex justify-between">
-              <span className="text-gray-500 dark:text-gray-400">Total points available:</span>
+              <span className="text-gray-500 dark:text-gray-400">Total hours available:</span>
               <span className="font-medium text-gray-800 dark:text-gray-200">{totalPoints}</span>
             </div>
           </div>
@@ -358,7 +375,7 @@ export function DataReview() {
               <span className="font-medium text-gray-800 dark:text-gray-200">{avgPrefs}</span>
             </div>
             <div className="flex justify-between">
-              <span className="text-gray-500 dark:text-gray-400">Points per person:</span>
+              <span className="text-gray-500 dark:text-gray-400">Hours per person:</span>
               <span className="font-medium text-gray-800 dark:text-gray-200">{settings.minPoints} - {settings.minPoints + settings.maxOver}</span>
             </div>
           </div>
@@ -376,7 +393,7 @@ export function DataReview() {
           <div className="flex-1">
             <p className="text-blue-800 dark:text-blue-200 font-medium">Settings auto-configured based on your data</p>
             <p className="text-blue-700 dark:text-blue-300 text-sm mt-1">
-              Each volunteer will work <strong>{settings.minPoints}-{settings.minPoints + settings.maxOver} points</strong>
+              Each volunteer will work <strong>{settings.minPoints}-{settings.minPoints + settings.maxOver} hours</strong>
               {settings.guaranteeLevel > 0
                 ? <> and receive at least one of their <strong>top {settings.guaranteeLevel} preferences</strong></>
                 : <> with no specific preference guarantee</>
@@ -391,6 +408,13 @@ export function DataReview() {
 
       {/* Settings Panel */}
       <div className="mb-8 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg shadow-sm">
+        {!settingsCheck.feasible && (
+          <div className="p-4 bg-red-50 dark:bg-red-900/30 border-b border-red-200 dark:border-red-800 rounded-t-lg">
+            <p className="text-red-800 dark:text-red-300 text-sm">
+              <strong>These settings cannot work:</strong> {settingsCheck.reason}
+            </p>
+          </div>
+        )}
         <div className="p-5 border-b border-gray-100 dark:border-gray-700">
           <h3 className="text-lg font-semibold text-gray-700 dark:text-gray-200">Optimization Settings</h3>
           <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">Settings are auto-detected from your data. Adjust in Advanced if needed.</p>
@@ -486,11 +510,11 @@ export function DataReview() {
                 </div>
               </div>
 
-              {/* Min Points */}
+              {/* Min Hours */}
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-start">
                 <div className="md:col-span-2">
                   <label htmlFor="minPoints" className="block text-sm font-medium text-gray-700 dark:text-gray-200">
-                    Minimum Points per Volunteer
+                    Minimum Hours per Volunteer
                     {isModified(settings.minPoints, settings.detectedMinPoints.recommended) && (
                       <span className="ml-2 text-xs text-amber-600 dark:text-amber-400">(modified)</span>
                     )}
@@ -498,7 +522,7 @@ export function DataReview() {
                   <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
                     The minimum workload each volunteer must be assigned.
                     <span className="block mt-1 text-blue-600 dark:text-blue-400">
-                      Recommended: <strong>{settings.detectedMinPoints.recommended}</strong> (fair share based on {volunteers.length} volunteers, {totalPoints} total points)
+                      Recommended: <strong>{settings.detectedMinPoints.recommended}</strong> (fair share based on {volunteers.length} volunteers, {totalPoints} total hours)
                     </span>
                   </p>
                 </div>
@@ -520,13 +544,13 @@ export function DataReview() {
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-start">
                 <div className="md:col-span-2">
                   <label htmlFor="maxOver" className="block text-sm font-medium text-gray-700 dark:text-gray-200">
-                    Maximum Points Over Minimum
+                    Maximum Hours Over Minimum
                     {isModified(settings.maxOver, settings.detectedMaxOver.recommended) && (
                       <span className="ml-2 text-xs text-amber-600 dark:text-amber-400">(modified)</span>
                     )}
                   </label>
                   <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
-                    How many points above minimum a volunteer can be assigned.
+                    How many hours above minimum a volunteer can be assigned.
                     <span className="block mt-1 text-blue-600 dark:text-blue-400">
                       Recommended: <strong>{settings.detectedMaxOver.recommended}</strong> (allows flexibility while keeping workloads fair)
                     </span>
@@ -641,11 +665,11 @@ export function DataReview() {
       <div className={`mb-8 p-4 rounded-lg ${totalPoints >= requiredPoints ? 'bg-green-50 dark:bg-green-900/30 border border-green-200 dark:border-green-800' : 'bg-red-50 dark:bg-red-900/30 border border-red-200 dark:border-red-800'}`}>
         {totalPoints >= requiredPoints ? (
           <p className="text-green-800 dark:text-green-300">
-            <span className="font-semibold">Feasibility check passed:</span> There are enough shift points available ({totalPoints}) to meet everyone's minimum requirements ({requiredPoints}).
+            <span className="font-semibold">Feasibility check passed:</span> There are enough shift hours available ({totalPoints}) to meet everyone's minimum requirements ({requiredPoints}).
           </p>
         ) : (
           <p className="text-red-800 dark:text-red-300">
-            <span className="font-semibold">Warning:</span> Total available points ({totalPoints}) may not be enough to meet everyone's minimum ({requiredPoints}). The solver may not find a solution.
+            <span className="font-semibold">Warning:</span> Total available hours ({totalPoints}) may not be enough to meet everyone's minimum ({requiredPoints}). The solver may not find a solution.
           </p>
         )}
       </div>
@@ -654,7 +678,7 @@ export function DataReview() {
       <div className="mb-8">
         <div className="flex items-center justify-between mb-3">
           <h3 className="text-lg font-semibold text-gray-700 dark:text-gray-200">Shifts</h3>
-          <span className="text-xs text-gray-500 dark:text-gray-400">Click capacity or points to edit</span>
+          <span className="text-xs text-gray-500 dark:text-gray-400">Click capacity or hours to edit</span>
         </div>
         <div className="overflow-x-auto border border-gray-200 dark:border-gray-700 rounded-lg">
           <table className="min-w-full text-sm">
@@ -665,7 +689,7 @@ export function DataReview() {
                 <th className="px-3 py-2 text-left border-b border-gray-200 dark:border-gray-600 font-medium text-gray-600 dark:text-gray-300">Role</th>
                 <th className="px-3 py-2 text-left border-b border-gray-200 dark:border-gray-600 font-medium text-gray-600 dark:text-gray-300">Time</th>
                 <th className="px-3 py-2 text-center border-b border-gray-200 dark:border-gray-600 font-medium text-gray-600 dark:text-gray-300">Capacity</th>
-                <th className="px-3 py-2 text-center border-b border-gray-200 dark:border-gray-600 font-medium text-gray-600 dark:text-gray-300">Points</th>
+                <th className="px-3 py-2 text-center border-b border-gray-200 dark:border-gray-600 font-medium text-gray-600 dark:text-gray-300">Hours</th>
               </tr>
             </thead>
             <tbody className="bg-white dark:bg-gray-800">
@@ -718,7 +742,7 @@ export function DataReview() {
       <div className="mb-8">
         <div className="flex items-center justify-between mb-3">
           <h3 className="text-lg font-semibold text-gray-700 dark:text-gray-200">Volunteers</h3>
-          <span className="text-xs text-gray-500 dark:text-gray-400">Pre-assigned points reduce their minimum requirement</span>
+          <span className="text-xs text-gray-500 dark:text-gray-400">Pre-assigned hours reduce their minimum requirement</span>
         </div>
         <div className="overflow-x-auto border border-gray-200 dark:border-gray-700 rounded-lg">
           <table className="min-w-full text-sm">
@@ -787,9 +811,15 @@ export function DataReview() {
         >
           Run Optimization
         </button>
-        {hasErrors && (
+        {hasErrors ? (
           <p className="text-sm text-red-600 dark:text-red-400">
             Please fix the validation errors above before running optimization.
+          </p>
+        ) : (
+          <p className="text-sm text-gray-500 dark:text-gray-400 text-center max-w-md">
+            This usually takes well under a minute. Bigger camps and longer shift
+            lists take longer - a very large or heavily oversubscribed schedule can
+            run for a few minutes.
           </p>
         )}
       </div>

@@ -1,5 +1,6 @@
 import { generateTestData } from './dataGenerator';
-import { solveShiftAssignment } from './solver';
+import { solveShiftAssignment } from '../../app/src/lib/solver/shiftSolver';
+import { loadHighs } from '../../app/src/lib/solver/loadHighs.node';
 import { ScenarioConfig } from './types';
 
 const BASELINE: ScenarioConfig = {
@@ -25,13 +26,16 @@ async function debug() {
     const { shifts, volunteers, settings } = generateTestData(BASELINE, seed);
 
     try {
+      const startTime = Date.now();
+      const highs = await loadHighs();
       const result = await solveShiftAssignment({
         shifts,
         volunteers,
-        settings
+        settings,
+        highs
       });
 
-      console.log(`  Status: ${result.status}, Time: ${result.solveTimeMs}ms, Assignments: ${result.assignments.length}`);
+      console.log(`  Status: ${result.status}, Time: ${Date.now() - startTime}ms, Assignments: ${result.assignments.length}`);
     } catch (error) {
       console.error(`  ERROR: ${error instanceof Error ? error.message : String(error)}`);
     }

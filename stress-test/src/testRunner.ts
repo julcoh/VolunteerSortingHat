@@ -1,6 +1,9 @@
 import { ScenarioConfig, TestResult, FailedRun, Shift, Volunteer, Settings, Assignment } from './types';
 import { generateTestData, summarizeInput } from './dataGenerator';
-import { solveShiftAssignment } from './solver';
+// The harness drives the same solver the app ships, loaded with a fresh HiGHS
+// instance per run (matching how the browser worker does it).
+import { solveShiftAssignment } from '../../app/src/lib/solver/shiftSolver';
+import { loadHighs } from '../../app/src/lib/solver/loadHighs.node';
 
 // Define test scenarios
 export const SCENARIOS: ScenarioConfig[] = [
@@ -235,11 +238,15 @@ export async function runScenario(
       const { shifts, volunteers, settings } = generateTestData(config, seed);
       const inputSummary = summarizeInput(shifts, volunteers, settings);
 
+      const startTime = Date.now();
+      const highs = await loadHighs();
       const solverResult = await solveShiftAssignment({
         shifts,
         volunteers,
-        settings
+        settings,
+        highs
       });
+      const solveTimeMs = Date.now() - startTime;
 
       const success = solverResult.status === 'optimal' || solverResult.status === 'feasible';
 
@@ -255,9 +262,8 @@ export async function runScenario(
         success,
         errorType: success ? undefined : solverResult.status,
         errorMessage: success ? undefined : solverResult.message,
-        solveTimeMs: solverResult.solveTimeMs,
-        binarySearchIterations: solverResult.binarySearchIterations,
-        usedRelaxedConstraints: solverResult.usedRelaxedConstraints,
+        solveTimeMs,
+        usedRelaxedConstraints: solverResult.relaxation?.level,
         numShifts: inputSummary.numShifts,
         numVolunteers: inputSummary.numVolunteers,
         totalCapacity: inputSummary.totalCapacity,

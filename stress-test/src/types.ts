@@ -1,42 +1,12 @@
-// Types matching the app types
-
-export interface Shift {
-  id: string;
-  date: string;
-  role: string;
-  startTime: Date;
-  endTime: Date;
-  capacity: number;
-  points: number;
-}
-
-export interface Volunteer {
-  name: string;
-  preAssignedPoints: number;
-  preferences: Map<string, number>;
-}
-
-export interface Settings {
-  minPoints: number;
-  maxOver: number;
-  maxShifts: number;
-  forbidBackToBack: boolean;
-  backToBackGap: number;
-  guaranteeLevel: number;
-  seed: number;
-}
-
-export interface Assignment {
-  volunteerName: string;
-  shiftId: string;
-}
-
-export interface SolverResult {
-  status: 'optimal' | 'feasible' | 'infeasible' | 'error';
-  phase: 1 | 2;
-  assignments: Assignment[];
-  message?: string;
-}
+// The data model comes straight from the app, so the harness cannot drift
+// away from what actually ships.
+export type {
+  Shift,
+  Volunteer,
+  Settings,
+  Assignment,
+  SolverResult
+} from '../../app/src/types';
 
 // Test-specific types
 
@@ -50,6 +20,12 @@ export interface ScenarioConfig {
   preAssignedPercent: number;  // % of volunteers with pre-assigned points
   preferenceCorrelation: 'random' | 'popular_shifts' | 'avoid_morning';
   forbidBackToBack: boolean;
+  /**
+   * Whether the hard-fill phase may relax points/shift limits to fill every
+   * slot. Defaults to false, matching the app's own default. Set RELAX=1 to
+   * force it on for every scenario (useful for comparing runs).
+   */
+  allowRelaxation?: boolean;
   description: string;
 }
 
@@ -61,7 +37,6 @@ export interface TestResult {
   errorType?: string;
   errorMessage?: string;
   solveTimeMs: number;
-  binarySearchIterations?: number;
   usedRelaxedConstraints?: string;
 
   // Quality metrics (only if successful)

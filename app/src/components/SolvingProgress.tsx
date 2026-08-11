@@ -9,10 +9,14 @@ interface ProgressInfo {
 }
 
 export function SolvingProgress() {
-  const { solverProgress, solverStatus, solverResult, setStep } = useAppStore();
+  const { solverProgress, solverStatus, solverResult, setStep, cancelSolve } = useAppStore();
 
   const isRunning = solverStatus === 'running';
-  const isError = solverResult?.status === 'error' || solverResult?.status === 'infeasible';
+  // A schedule that cannot exist and a solver that fell over need different
+  // wording: one is about the data, the other is worth simply retrying.
+  const isInfeasible = solverResult?.status === 'infeasible';
+  const isSolverError = solverResult?.status === 'error';
+  const isError = isSolverError || isInfeasible;
 
   // Parse progress messages to extract structured info
   const { messages, currentPhase, currentPhaseLabel, currentProgress } = useMemo(() => {
@@ -49,7 +53,13 @@ export function SolvingProgress() {
   return (
     <div className="max-w-2xl mx-auto p-6">
       <h2 className="text-2xl font-bold text-gray-800 dark:text-gray-100 mb-6">
-        {isRunning ? 'Optimizing Shifts...' : isError ? 'Optimization Failed' : 'Optimization Complete'}
+        {isRunning
+          ? 'Optimizing Shifts...'
+          : isSolverError
+            ? 'Optimization Interrupted'
+            : isInfeasible
+              ? 'No Workable Schedule Found'
+              : 'Optimization Complete'}
       </h2>
 
       {/* Progress Indicator (#014) */}
@@ -102,6 +112,27 @@ export function SolvingProgress() {
             <span>Phase {currentPhase || 1}</span>
             <span>{currentProgress}%</span>
           </div>
+
+          <p className="text-sm text-gray-500 dark:text-gray-400 mt-4">
+            Most camps finish in well under a minute. Larger camps, longer shift
+            lists, or a lot of people competing for the same shifts can take a few
+            minutes - the tool is working through every combination to find the
+            fairest split. You can leave this page open while it does.
+          </p>
+
+          {cancelSolve && (
+            <div className="mt-4 flex items-center gap-3">
+              <button
+                onClick={cancelSolve}
+                className="px-4 py-2 text-sm font-medium rounded-lg border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors"
+              >
+                Stop and go back
+              </button>
+              <span className="text-xs text-gray-500 dark:text-gray-400">
+                Nothing is saved until it finishes - your data stays as it was.
+              </span>
+            </div>
+          )}
         </div>
       )}
 
@@ -126,9 +157,15 @@ export function SolvingProgress() {
         <div className="mb-6 space-y-4">
           <div className="p-4 bg-red-50 dark:bg-red-900/30 border border-red-200 dark:border-red-800 rounded-lg">
             <h3 className="text-red-800 dark:text-red-300 font-semibold mb-2">
-              {solverResult.status === 'infeasible' ? 'No Valid Solution Found' : 'Error'}
+              {isInfeasible ? 'No Valid Solution Found' : 'The Optimizer Stopped Early'}
             </h3>
             <p className="text-red-700 dark:text-red-400">{solverResult.message}</p>
+            {isSolverError && (
+              <p className="text-red-700 dark:text-red-400 mt-2 text-sm">
+                Your data has not been changed. Go back to Review and run the optimization again -
+                if it keeps stopping, try reducing the number of shifts or volunteers.
+              </p>
+            )}
           </div>
 
           {/* Infeasibility Diagnosis (#015) */}

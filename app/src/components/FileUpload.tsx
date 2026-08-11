@@ -186,22 +186,34 @@ export function FileUpload() {
         <CollapsibleSection title="How the Optimization Works">
           <div className="space-y-3">
             <p>
-              The tool uses a two-phase optimization algorithm:
+              The tool works in two phases:
             </p>
             <ol className="list-decimal list-inside space-y-2 ml-2">
               <li>
-                <strong>Preference Phase:</strong> Assigns volunteers to shifts they ranked highly,
-                respecting capacity limits and workload constraints.
+                <strong>Preference Phase:</strong> Works out the best deal it can give the
+                <em> least lucky</em> person, then builds a schedule that hits it - while respecting
+                crew sizes, workload limits, and everyone's guarantee of a shift they asked for.
               </li>
               <li>
-                <strong>Fill Phase:</strong> Ensures all remaining shift slots get filled, even if
-                it means assigning some unranked shifts.
+                <strong>Fill Phase:</strong> Staffs any slots left over, holding on to as much of
+                the fairness from the first phase as it can.
               </li>
             </ol>
             <p className="mt-3">
-              <strong>Fairness approach:</strong> Instead of just maximizing total happiness (which would
-              favor people with more shifts), the algorithm maximizes the <em>average satisfaction per shift</em>.
-              This means someone assigned 2 shifts gets similar quality choices as someone assigned 4 shifts.
+              <strong>How fairness is measured:</strong> rather than adding up everyone's happiness
+              (which favours whoever got the most shifts), the tool looks at each person's
+              <em> average satisfaction per shift</em> and makes the worst of those as good as
+              possible. Someone with 2 shifts gets choices as good as someone with 4.
+            </p>
+            <p>
+              <strong>Your rankings all count.</strong> Your top 5 count for the most, but a 6th or
+              7th choice still counts for something - better than a shift you never asked for.
+            </p>
+            <p>
+              <strong>If it can't be done:</strong> when there is genuinely no way to staff every
+              shift within your settings, the tool loosens them - first the workload range, then
+              the preference guarantee - rather than leaving you with nothing. It always tells you
+              exactly what it changed.
             </p>
             <p className="text-gray-500 dark:text-gray-400 text-xs mt-2">
               Settings like minimum/maximum shifts per person can be adjusted on the Review page after upload.
@@ -213,6 +225,18 @@ export function FileUpload() {
           <div className="space-y-4">
             <p>
               Upload an Excel file (.xlsx) with two sheets named <strong>Shifts</strong> and <strong>Prefs</strong>.
+            </p>
+
+            <p className="bg-blue-50 dark:bg-blue-900/30 border border-blue-200 dark:border-blue-800 rounded p-3">
+              <strong>About the Hours column:</strong> this is what a shift <em>counts for</em>,
+              which does not have to match the clock. A 15-minute rubbish run nobody wants can be
+              worth 2 hours if that is what makes taking it fair. Workload is measured only by this
+              column, never by how long the shift actually runs.
+            </p>
+
+            <p className="text-gray-500 dark:text-gray-400 text-xs">
+              Files from earlier versions that use <strong>Points</strong> and{' '}
+              <strong>PreAssignedPoints</strong> still work - nothing needs renaming.
             </p>
 
             <div>
@@ -232,7 +256,7 @@ export function FileUpload() {
                   <tr><td className="px-2 py-1 border-b border-gray-200 dark:border-gray-600">StartTime</td><td className="px-2 py-1 border-b border-gray-200 dark:border-gray-600">When shift starts</td><td className="px-2 py-1 border-b border-gray-200 dark:border-gray-600">9:00 AM</td></tr>
                   <tr><td className="px-2 py-1 border-b border-gray-200 dark:border-gray-600">EndTime</td><td className="px-2 py-1 border-b border-gray-200 dark:border-gray-600">When shift ends</td><td className="px-2 py-1 border-b border-gray-200 dark:border-gray-600">1:00 PM</td></tr>
                   <tr><td className="px-2 py-1 border-b border-gray-200 dark:border-gray-600">Capacity</td><td className="px-2 py-1 border-b border-gray-200 dark:border-gray-600">People needed</td><td className="px-2 py-1 border-b border-gray-200 dark:border-gray-600">3</td></tr>
-                  <tr><td className="px-2 py-1">Points</td><td className="px-2 py-1">Workload value</td><td className="px-2 py-1">2</td></tr>
+                  <tr><td className="px-2 py-1">Hours</td><td className="px-2 py-1">How much this shift counts toward someone's total</td><td className="px-2 py-1">2</td></tr>
                 </tbody>
               </table>
             </div>
@@ -248,7 +272,7 @@ export function FileUpload() {
                 </thead>
                 <tbody>
                   <tr><td className="px-2 py-1 border-b border-gray-200 dark:border-gray-600">Volunteer</td><td className="px-2 py-1 border-b border-gray-200 dark:border-gray-600">Person's name (unique)</td></tr>
-                  <tr><td className="px-2 py-1 border-b border-gray-200 dark:border-gray-600">PreAssignedPoints</td><td className="px-2 py-1 border-b border-gray-200 dark:border-gray-600">Optional. Points already assigned outside this system (default: 0)</td></tr>
+                  <tr><td className="px-2 py-1 border-b border-gray-200 dark:border-gray-600">PreAssignedHours</td><td className="px-2 py-1 border-b border-gray-200 dark:border-gray-600">Optional. Hours already worked outside this system (default: 0)</td></tr>
                   <tr><td className="px-2 py-1">[ShiftID columns]</td><td className="px-2 py-1">One column per shift with rank values: 1 = top choice, 2-5 = other preferences, blank = no preference</td></tr>
                 </tbody>
               </table>
@@ -264,7 +288,8 @@ export function FileUpload() {
         <CollapsibleSection title="What Happens Next">
           <ol className="list-decimal list-inside space-y-2">
             <li><strong>Review:</strong> Check your data and adjust optimization settings</li>
-            <li><strong>Optimize:</strong> The algorithm runs (usually takes a few seconds)</li>
+            <li><strong>Optimize:</strong> The algorithm runs - usually a few seconds, up to a
+              minute or two for a large camp or a heavily oversubscribed schedule</li>
             <li><strong>Results:</strong> View assignments, statistics, and export to Excel or CSV</li>
           </ol>
         </CollapsibleSection>

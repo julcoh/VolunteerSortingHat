@@ -216,16 +216,28 @@ export function detectOptimalSettings(
   const totalCapacity = shifts.reduce((sum, s) => sum + s.capacity, 0);
   const avgShiftsPerPerson = totalCapacity / numVolunteers;
 
-  // ===== MIN POINTS =====
-  // Use 85% of fair share - balances fairness with constraint flexibility.
-  const conservativeFairShare = fairShare * 0.85;
-  const recommendedMinPoints = Math.floor(conservativeFairShare * 2) / 2;  // Round down to nearest 0.5
+  // ===== MIN POINTS / MAX OVER =====
+  // Every slot has to be filled, so the points actually handed out always sum
+  // to the total available - which means the average person MUST end up with
+  // exactly the fair share. The allowed band [minPoints, minPoints + maxOver]
+  // therefore has to straddle the fair share: if its ceiling sits below it, no
+  // assignment can exist no matter how the preferences line up.
+  //
+  // The previous rule (85% of fair share, rounded down, plus a flat 1.5) put
+  // the ceiling at 0.85 * fairShare + 1.5, which drops below the fair share
+  // once it passes ~8.9 points - so every camp asking for 7+ hours a head was
+  // infeasible by arithmetic before the solver even started.
+  //
+  // Instead, centre the band on the fair share and keep the same width, which
+  // leaves the tight camps that already worked exactly as they were.
+  const recommendedMaxOver = 1.5;
+  const recommendedMinPoints = Math.max(
+    0,
+    Math.floor((fairShare - recommendedMaxOver / 2) * 2) / 2  // round down to nearest 0.5
+  );
   const minPointsMin = 0;
   const minPointsMax = Math.floor(fairShare);  // Theoretical max
 
-  // ===== MAX OVER =====
-  // Default to 1.5 points over minimum - keeps workloads tight and fair.
-  const recommendedMaxOver = 1.5;
   const slack = totalAvailablePoints - (numVolunteers * recommendedMinPoints);
   const slackPerPerson = slack / numVolunteers;
   const maxOverMin = 0;
@@ -286,7 +298,10 @@ export function checkSettingsFeasibility(
   shifts: Shift[],
   settings: Partial<Settings>
 ): { feasible: boolean; reason?: string } {
+  if (volunteers.length === 0 || shifts.length === 0) return { feasible: true };
+
   const minPoints = settings.minPoints ?? 6;
+  const maxOver = settings.maxOver ?? 2;
   const maxShifts = settings.maxShifts ?? 10;
 
   const totalRequired = volunteers.length * minPoints;
@@ -296,6 +311,17 @@ export function checkSettingsFeasibility(
     return {
       feasible: false,
       reason: `Not enough total points: ${totalAvailable.toFixed(1)} available, ${totalRequired.toFixed(1)} required`
+    };
+  }
+
+  // Every slot gets filled, so the average person ends up with exactly the fair
+  // share. A band whose ceiling sits below that cannot be satisfied by any
+  // assignment - see the Data Model notes in TECHNICAL.md.
+  const fairShare = totalAvailable / volunteers.length;
+  if (minPoints + maxOver < fairShare - 0.001) {
+    return {
+      feasible: false,
+      reason: `Every shift must be staffed, so the average person works ${fairShare.toFixed(1)} points - but these settings cap everyone at ${(minPoints + maxOver).toFixed(1)}. Raise the maximum by at least ${(fairShare - minPoints - maxOver).toFixed(1)}.`
     };
   }
 

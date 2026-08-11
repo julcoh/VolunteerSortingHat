@@ -67,6 +67,28 @@ export interface SolverResult {
   assignments: Assignment[];
   message?: string;
 
+  // Minimum average satisfaction per shift achieved by the egalitarian phase
+  minAverageSatisfaction?: number;
+
+  // How much of phase 1's fairness survived into the final schedule.
+  // usedFloor < achievedFloor means filling every shift required giving up
+  // some of the fairness the first phase had found.
+  fairness?: {
+    achievedFloor: number;
+    usedFloor: number;
+  };
+
+  // The search ran out of time before it finished refining. The schedule is
+  // valid, just not necessarily the best one available.
+  timeLimited?: boolean;
+
+  // Loosenings applied automatically to avoid failing outright. Always
+  // surfaced in the UI - these must never be silent.
+  autoAdjustments?: {
+    maxOverIncrease?: number;      // extra points allowed above the minimum
+    guaranteeLoweredTo?: number;   // guarantee level actually delivered
+  };
+
   // Relaxation info (only present if constraints were relaxed in Phase 2)
   relaxation?: {
     level: 'relaxed-points' | 'minimal';

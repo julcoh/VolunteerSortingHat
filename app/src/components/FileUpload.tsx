@@ -55,7 +55,7 @@ export function FileUpload() {
           detectedMinPoints: { min: 0, max: 10, recommended: 6 },
           detectedMaxOver: { min: 0, max: 5, recommended: 2 },
           detectedMaxShifts: { min: 1, max: 20, recommended: 10 },
-          groupLimits: {},
+          blockRules: {},
           seed: Math.floor(Math.random() * 1000000)
         },
         errors: [`Failed to read file: ${error instanceof Error ? error.message : String(error)}`],
@@ -232,14 +232,13 @@ export function FileUpload() {
               7th choice still counts for something - better than a shift you never asked for.
             </p>
             <p>
-              <strong>Full-camp blocks.</strong> Some jobs everyone has to pitch in on - a cleanup
-              rotation, a greeter roster. Name a group of shifts as a block in the Shifts sheet and
-              every volunteer is guaranteed at least one shift from it, on top of whatever else
-              they are assigned. You can have as many separate blocks as you like. The Review page
-              tells you how each block fits your camp before you run anything: more slots than
-              people means some take two, and a block with <em>fewer</em> slots than people simply
-              cannot cover everyone, so it stops obliging anyone and fills by preference like
-              ordinary shifts.
+              <strong>Blocks.</strong> Put a name in the <strong>Block</strong> column to group
+              shifts together - a cleanup rotation, a greeter roster, every dinner shift. Each
+              block then gets a rule on the Review page: <em>everyone takes one</em>, or <em>at
+              most N each</em>. You can have as many blocks as you like. The Review page tells you
+              how each rule lands on your camp before you run anything - including a full-camp
+              block with fewer slots than people, which cannot cover everyone and so stops
+              obliging anyone and fills by preference instead.
             </p>
             <p>
               <strong>If it can't be done:</strong> when there is genuinely no way to staff every
@@ -248,12 +247,11 @@ export function FileUpload() {
               exactly what it changed.
             </p>
             <p>
-              <strong>Stopping repeats of the same job.</strong> Nobody wants three dinner shifts.
-              On the Review page you can cap how many shifts of a kind one person gets - set
-              Dinner to 1 and everyone gets at most one. Shifts are grouped by their Role, so this
-              needs nothing extra in your file; if the same job is worded differently on different
-              days, give those rows the same Block name to join them up. You can also set it in the
-              file with a <strong>MaxPerPerson</strong> column.
+              <strong>Two things a block can mean.</strong> Every block you name gets a rule you
+              pick on the Review page. <em>Everyone takes one</em> is the camp-wide rota. <em>At
+              most N each</em> is the opposite - name your dinner shifts "Dinner", set it to 1, and
+              nobody gets two dinner shifts. You can set it in the file instead with a{' '}
+              <strong>MaxPerPerson</strong> column on the block's rows.
             </p>
             <p>
               <strong>You always get the last word.</strong> On the results page you can move people
@@ -275,11 +273,10 @@ export function FileUpload() {
             </p>
 
             <p className="bg-purple-50 dark:bg-purple-900/30 border border-purple-200 dark:border-purple-800 rounded p-3">
-              <strong>Full-camp blocks:</strong> put a name in the optional <strong>Block</strong>{' '}
-              column to mark a group of shifts everyone must take one of. All the shifts sharing a
-              block name form one block, and you can have as many blocks as you need - just give
-              each one a different name. A block needs at least as many slots as you have people
-              for the "everyone takes one" rule to apply.
+              <strong>Blocks:</strong> put a name in the optional <strong>Block</strong> column to
+              group shifts together. All the shifts sharing a name form one block, and you choose
+              on the Review page what it means - everyone takes one, or at most N each. Grouping is
+              by this column only, so nothing is grouped unless you say so.
             </p>
 
             <p className="bg-blue-50 dark:bg-blue-900/30 border border-blue-200 dark:border-blue-800 rounded p-3">
@@ -312,8 +309,8 @@ export function FileUpload() {
                   <tr><td className="px-2 py-1 border-b border-gray-200 dark:border-gray-600">EndTime</td><td className="px-2 py-1 border-b border-gray-200 dark:border-gray-600">When shift ends</td><td className="px-2 py-1 border-b border-gray-200 dark:border-gray-600">1:00 PM</td></tr>
                   <tr><td className="px-2 py-1 border-b border-gray-200 dark:border-gray-600">Capacity</td><td className="px-2 py-1 border-b border-gray-200 dark:border-gray-600">People needed</td><td className="px-2 py-1 border-b border-gray-200 dark:border-gray-600">3</td></tr>
                   <tr><td className="px-2 py-1 border-b border-gray-200 dark:border-gray-600">Hours</td><td className="px-2 py-1 border-b border-gray-200 dark:border-gray-600">How much this shift counts toward someone's total</td><td className="px-2 py-1 border-b border-gray-200 dark:border-gray-600">2</td></tr>
-                  <tr><td className="px-2 py-1 border-b border-gray-200 dark:border-gray-600">Block</td><td className="px-2 py-1 border-b border-gray-200 dark:border-gray-600"><em>Optional.</em> Name of a full-camp block. Everyone takes at least one shift from each block. Leave blank for ordinary shifts</td><td className="px-2 py-1 border-b border-gray-200 dark:border-gray-600">Cleanup</td></tr>
-                  <tr><td className="px-2 py-1">MaxPerPerson</td><td className="px-2 py-1"><em>Optional.</em> Most shifts of this kind one person may be given. Put the same value on every row of the group</td><td className="px-2 py-1">1</td></tr>
+                  <tr><td className="px-2 py-1 border-b border-gray-200 dark:border-gray-600">Block</td><td className="px-2 py-1 border-b border-gray-200 dark:border-gray-600"><em>Optional.</em> Groups shifts together. Choose on the Review page whether everyone takes one, or at most N each. Leave blank for ungrouped shifts</td><td className="px-2 py-1 border-b border-gray-200 dark:border-gray-600">Cleanup</td></tr>
+                  <tr><td className="px-2 py-1">MaxPerPerson</td><td className="px-2 py-1"><em>Optional.</em> Makes that Block an "at most N each" block. Put the same value on every row of the block</td><td className="px-2 py-1">1</td></tr>
                 </tbody>
               </table>
             </div>

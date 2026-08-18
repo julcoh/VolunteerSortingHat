@@ -101,7 +101,7 @@ export function parseExcelFile(buffer: ArrayBuffer): ParsedData {
   const warnings: string[] = [];
   const shifts: Shift[] = [];
   const volunteers: Volunteer[] = [];
-  const rawGroupLimits = new Map<string, number>();
+  const rawBlockLimits = new Map<string, number>();
   const conflictingLimits = new Set<string>();
 
   // Default settings - will be auto-detected by store after parsing
@@ -117,7 +117,7 @@ export function parseExcelFile(buffer: ArrayBuffer): ParsedData {
     detectedMinPoints: { min: 0, max: 10, recommended: 6 },
     detectedMaxOver: { min: 0, max: 5, recommended: 2 },
     detectedMaxShifts: { min: 1, max: 20, recommended: 10 },
-    groupLimits: {},
+    blockRules: {},
     seed: Math.floor(Math.random() * 1000000)
   };
 
@@ -180,19 +180,23 @@ export function parseExcelFile(buffer: ArrayBuffer): ParsedData {
           block: blockValue !== undefined ? String(blockValue).trim() || undefined : undefined
         });
 
+        // A per-person limit on a block's rows makes it a limit block rather
+        // than a full-camp one. Only blocks carry it - there is nothing else
+        // for a group rule to attach to.
         if (limitValue !== undefined) {
           const limit = Number(limitValue);
-          const groupName = (blockValue !== undefined ? String(blockValue).trim() : '')
-            || String(row['Role'] ?? '').trim();
+          const blockName = blockValue !== undefined ? String(blockValue).trim() : '';
           if (!Number.isFinite(limit) || limit < 0) {
             warnings.push(`Shift ${shiftId}: "${String(limitValue)}" is not a usable per-person limit; ignoring it.`);
-          } else if (groupName) {
-            // Rows of a group should agree; if they do not, the strictest wins
+          } else if (!blockName) {
+            warnings.push(`Shift ${shiftId} has a per-person limit but no Block name, so there is no group to limit; ignoring it.`);
+          } else {
+            // Rows of a block should agree; if they do not, the strictest wins
             // rather than whichever row happened to be read last.
-            const existing = rawGroupLimits.get(groupName);
-            rawGroupLimits.set(groupName, existing === undefined ? limit : Math.min(existing, limit));
+            const existing = rawBlockLimits.get(blockName);
+            rawBlockLimits.set(blockName, existing === undefined ? limit : Math.min(existing, limit));
             if (existing !== undefined && existing !== limit) {
-              conflictingLimits.add(groupName);
+              conflictingLimits.add(blockName);
             }
           }
         }
@@ -305,11 +309,13 @@ export function parseExcelFile(buffer: ArrayBuffer): ParsedData {
 
   if (conflictingLimits.size > 0) {
     warnings.push(
-      `Different per-person limits were given for the same group; the strictest was used for ` +
+      `Different per-person limits were given for the same block; the strictest was used for ` +
       `${[...conflictingLimits].map(n => `"${n}"`).join(', ')}.`
     );
   }
-  settings.groupLimits = Object.fromEntries(rawGroupLimits);
+  for (const [name, max] of rawBlockLimits) {
+    settings.blockRules[name] = { mode: 'limit', max };
+  }
 
   return { shifts, volunteers, settings, errors, warnings };
 }

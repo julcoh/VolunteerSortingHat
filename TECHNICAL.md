@@ -151,16 +151,24 @@ trace. The Shifts sheet is passed through verbatim so Block/Capacity/Hours
 survive; Prefs headers reuse the ShiftID exactly as written so "001" stays
 "001" and normalizes to the same id on re-read.
 
-**Per-person group limits** are the mirror of a block: `sum(x[v,s] for s in g)
-<= limit` against a block's `>= 1`. `shiftGroupKey` is `block ?? role`, so
-roles group without any extra column and a Block name unifies inconsistently
-worded rows. `activeGroupLimits` drops limits naming a group that no longer
-exists or that are at/above the group size, keeping stale or no-op rules out of
-the model. Limits live in `Settings.groupLimits` (name -> max), seeded from an
-optional `MaxPerPerson` column - strictest wins when rows of a group disagree -
-and editable on the Review page. Both phases add the rows via
-`addGroupLimitConstraints`, and `scheduleValidation` reports hand edits that
-exceed a cap.
+**Blocks are the only grouping**, and each carries a `BlockRule`:
+`{mode:'full-camp'}` (everyone takes at least one, `sum >= 1`) or
+`{mode:'limit', max}` (`sum <= max`). Mirror images of each other, built by
+`addFullCampBlockConstraints` and `addBlockLimitConstraints` in both phases.
+
+Grouping by Role was tried in v0.2.017 and dropped: it invented groups out of
+wording never meant as a group, and split a job whose rows were phrased
+differently. `getBlocks` reads the Block column only, so nothing is grouped
+implicitly.
+
+Rules live in `Settings.blockRules` (name -> rule), seeded from an optional
+`MaxPerPerson` column on a block's rows (strictest wins on disagreement; a
+limit with no block name is ignored with a warning) and chosen per block on the
+Review page. `blockRuleFor` defaults to full-camp, so pre-v0.2.018 files behave
+unchanged. `activeBlockLimits` drops caps at or above the block's shift count -
+they constrain nothing - and `bindingFullCampBlocks` drops full-camp blocks too
+small to hold the camp. `scheduleValidation` reports hand edits exceeding a
+cap.
 
 Block-specific failure modes are caught at the right layer: the parser
 rejects duplicate (normalized) shift ids outright and warns on block names

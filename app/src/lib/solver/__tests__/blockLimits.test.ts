@@ -3,7 +3,7 @@ import { solveShiftAssignment } from '../shiftSolver';
 import { loadHighs } from '../loadHighs.node';
 import { makeShift, makeVolunteer, makeSettings } from '../testFixtures';
 import { checkSettingsFeasibility } from '../feasibilityChecker';
-import { getShiftGroups, shiftGroupKey, activeGroupLimits } from '../../dataModel';
+import { getBlocks, activeBlockLimits, bindingFullCampBlocks } from '../../dataModel';
 import { validateSchedule } from '../../scheduleValidation';
 import type { HighsLike } from '../highsTypes';
 import type { Shift, Volunteer, SolverResult } from '../../../types';
@@ -28,30 +28,38 @@ function countByVolunteer(result: SolverResult, ids: Set<string>): Map<string, n
   return counts;
 }
 
-describe('shift groups', () => {
+describe('blocks', () => {
   const shifts = [
-    makeShift('1', '2026-08-01', 17, 19, { role: 'Dinner' }),
-    makeShift('2', '2026-08-02', 17, 19, { role: 'Dinner' }),
+    makeShift('1', '2026-08-01', 17, 19, { role: 'Dinner', block: 'Dinner' }),
+    makeShift('2', '2026-08-02', 17, 19, { role: 'Dinner', block: 'Dinner' }),
     makeShift('3', '2026-08-01', 8, 10, { role: 'Breakfast' }),
     makeShift('4', '2026-08-03', 17, 19, { role: 'Dinner', block: 'Feast' })
   ];
 
-  it('groups by role, and by block name when one is given', () => {
-    expect(shiftGroupKey(shifts[0])).toBe('Dinner');
-    expect(shiftGroupKey(shifts[3])).toBe('Feast');
-
-    const groups = getShiftGroups(shifts);
-    expect(groups.map(g => g.name)).toEqual(['Dinner', 'Breakfast', 'Feast']);
-    expect(groups[0].shifts.map(s => s.id)).toEqual(['1', '2']);
-    expect(groups[0].fromBlock).toBe(false);
-    expect(groups[2].fromBlock).toBe(true);
+  it('groups only by the Block column, never by role', () => {
+    const blocks = getBlocks(shifts);
+    expect(blocks.map(b => b.name)).toEqual(['Dinner', 'Feast']);
+    expect(blocks[0].shifts.map(s => s.id)).toEqual(['1', '2']);
+    // Shift 3 has a role but no block, so it belongs to no group at all.
+    expect(blocks.flatMap(b => b.shifts.map(s => s.id))).not.toContain('3');
   });
 
-  it('ignores a limit that constrains nothing, or names no real group', () => {
+  it('ignores a limit that constrains nothing, or names no real block', () => {
     // Dinner has 2 shifts, so a limit of 2 or more cannot bind.
-    expect(activeGroupLimits(shifts, { Dinner: 2 })).toEqual([]);
-    expect(activeGroupLimits(shifts, { Nonexistent: 1 })).toEqual([]);
-    expect(activeGroupLimits(shifts, { Dinner: 1 }).map(x => x.group.name)).toEqual(['Dinner']);
+    expect(activeBlockLimits(shifts, { Dinner: { mode: 'limit', max: 2 } })).toEqual([]);
+    expect(activeBlockLimits(shifts, { Nope: { mode: 'limit', max: 1 } })).toEqual([]);
+    expect(activeBlockLimits(shifts, { Dinner: { mode: 'limit', max: 1 } }).map(x => x.block.name))
+      .toEqual(['Dinner']);
+  });
+
+  it('treats a block with no rule as a full-camp block', () => {
+    expect(activeBlockLimits(shifts, {})).toEqual([]);
+    expect(bindingFullCampBlocks(shifts, 1, {}).map(b => b.name)).toEqual(['Dinner', 'Feast']);
+  });
+
+  it('leaves a limit block out of the full-camp rule', () => {
+    const rules = { Dinner: { mode: 'limit' as const, max: 1 } };
+    expect(bindingFullCampBlocks(shifts, 1, rules).map(b => b.name)).toEqual(['Feast']);
   });
 });
 
@@ -59,12 +67,12 @@ describe('shift groups', () => {
 // plus enough other work that a spread is possible.
 function dinnerInstance(): { shifts: Shift[]; volunteers: Volunteer[] } {
   const shifts = [
-    makeShift('d1', '2026-08-01', 17, 19, { role: 'Dinner', points: 2 }),
-    makeShift('d2', '2026-08-02', 17, 19, { role: 'Dinner', points: 2 }),
-    makeShift('d3', '2026-08-03', 17, 19, { role: 'Dinner', points: 2 }),
-    makeShift('b1', '2026-08-01', 8, 10, { role: 'Breakfast', points: 2 }),
-    makeShift('b2', '2026-08-02', 8, 10, { role: 'Breakfast', points: 2 }),
-    makeShift('b3', '2026-08-03', 8, 10, { role: 'Breakfast', points: 2 })
+    makeShift('d1', '2026-08-01', 17, 19, { role: 'Dinner', block: 'Dinner', points: 2 }),
+    makeShift('d2', '2026-08-02', 17, 19, { role: 'Dinner', block: 'Dinner', points: 2 }),
+    makeShift('d3', '2026-08-03', 17, 19, { role: 'Dinner', block: 'Dinner', points: 2 }),
+    makeShift('b1', '2026-08-01', 8, 10, { role: 'Breakfast', block: 'Breakfast', points: 2 }),
+    makeShift('b2', '2026-08-02', 8, 10, { role: 'Breakfast', block: 'Breakfast', points: 2 }),
+    makeShift('b3', '2026-08-03', 8, 10, { role: 'Breakfast', block: 'Breakfast', points: 2 })
   ];
 
   // Everyone would rather do dinner than breakfast.
@@ -77,7 +85,7 @@ function dinnerInstance(): { shifts: Shift[]; volunteers: Volunteer[] } {
   return { shifts, volunteers };
 }
 
-describe('solveShiftAssignment - per-person group limits', () => {
+describe('solveShiftAssignment - per-person block limits', () => {
   const dinnerIds = new Set(['d1', 'd2', 'd3']);
 
   it('lets one person take several dinners when nothing stops it', async () => {
@@ -101,7 +109,7 @@ describe('solveShiftAssignment - per-person group limits', () => {
       volunteers,
       settings: makeSettings({
         minPoints: 2, maxOver: 4, maxShifts: 4, guaranteeLevel: 0,
-        groupLimits: { Dinner: 1 }
+        blockRules: { Dinner: { mode: 'limit', max: 1 } }
       }),
       highs
     });
@@ -118,10 +126,10 @@ describe('solveShiftAssignment - per-person group limits', () => {
 
   it('allows two when the cap says two', async () => {
     const shifts = [
-      makeShift('d1', '2026-08-01', 17, 19, { role: 'Dinner', points: 2 }),
-      makeShift('d2', '2026-08-02', 17, 19, { role: 'Dinner', points: 2 }),
-      makeShift('d3', '2026-08-03', 17, 19, { role: 'Dinner', points: 2 }),
-      makeShift('d4', '2026-08-04', 17, 19, { role: 'Dinner', points: 2 })
+      makeShift('d1', '2026-08-01', 17, 19, { role: 'Dinner', block: 'Dinner', points: 2 }),
+      makeShift('d2', '2026-08-02', 17, 19, { role: 'Dinner', block: 'Dinner', points: 2 }),
+      makeShift('d3', '2026-08-03', 17, 19, { role: 'Dinner', block: 'Dinner', points: 2 }),
+      makeShift('d4', '2026-08-04', 17, 19, { role: 'Dinner', block: 'Dinner', points: 2 })
     ];
     const volunteers = [
       makeVolunteer('Ana', { d1: 1, d2: 2 }),
@@ -133,7 +141,7 @@ describe('solveShiftAssignment - per-person group limits', () => {
       volunteers,
       settings: makeSettings({
         minPoints: 4, maxOver: 0, maxShifts: 4, guaranteeLevel: 0,
-        groupLimits: { Dinner: 2 }
+        blockRules: { Dinner: { mode: 'limit', max: 2 } }
       }),
       highs
     });
@@ -144,12 +152,12 @@ describe('solveShiftAssignment - per-person group limits', () => {
     }
   }, 60000);
 
-  it('caps a block group by its block name', async () => {
+  it('caps a block whose rows have different roles', async () => {
     const shifts = [
       makeShift('f1', '2026-08-01', 17, 19, { role: 'Dinner A', block: 'Feast', points: 2 }),
       makeShift('f2', '2026-08-02', 17, 19, { role: 'Dinner B', block: 'Feast', points: 2 }),
-      makeShift('k1', '2026-08-01', 8, 10, { role: 'Kitchen', points: 2 }),
-      makeShift('k2', '2026-08-02', 8, 10, { role: 'Kitchen', points: 2 })
+      makeShift('k1', '2026-08-01', 8, 10, { role: 'Kitchen', block: 'Kitchen', points: 2 }),
+      makeShift('k2', '2026-08-02', 8, 10, { role: 'Kitchen', block: 'Kitchen', points: 2 })
     ];
     const volunteers = [
       makeVolunteer('Ana', { f1: 1, f2: 2 }),
@@ -161,7 +169,7 @@ describe('solveShiftAssignment - per-person group limits', () => {
       volunteers,
       settings: makeSettings({
         minPoints: 4, maxOver: 0, maxShifts: 3, guaranteeLevel: 0,
-        groupLimits: { Feast: 1 }
+        blockRules: { Feast: { mode: 'limit', max: 1 } }
       }),
       highs
     });
@@ -174,9 +182,9 @@ describe('solveShiftAssignment - per-person group limits', () => {
 
   it('explains a cap too tight to staff its own group', async () => {
     const shifts = [
-      makeShift('d1', '2026-08-01', 17, 19, { role: 'Dinner', capacity: 2, points: 2 }),
-      makeShift('d2', '2026-08-02', 17, 19, { role: 'Dinner', capacity: 2, points: 2 }),
-      makeShift('d3', '2026-08-03', 17, 19, { role: 'Dinner', capacity: 2, points: 2 })
+      makeShift('d1', '2026-08-01', 17, 19, { role: 'Dinner', block: 'Dinner', capacity: 2, points: 2 }),
+      makeShift('d2', '2026-08-02', 17, 19, { role: 'Dinner', block: 'Dinner', capacity: 2, points: 2 }),
+      makeShift('d3', '2026-08-03', 17, 19, { role: 'Dinner', block: 'Dinner', capacity: 2, points: 2 })
     ];
     const volunteers = [
       makeVolunteer('Ana', { d1: 1 }),
@@ -185,7 +193,7 @@ describe('solveShiftAssignment - per-person group limits', () => {
     // 6 slots, 2 people, at most 1 each covers 2 - impossible.
     const settings = makeSettings({
       minPoints: 6, maxOver: 0, maxShifts: 3, guaranteeLevel: 0,
-      groupLimits: { Dinner: 1 }
+      blockRules: { Dinner: { mode: 'limit', max: 1 } }
     });
 
     expect(checkSettingsFeasibility(volunteers, shifts, settings).feasible).toBe(false);
@@ -193,11 +201,11 @@ describe('solveShiftAssignment - per-person group limits', () => {
 
     const result = await solveShiftAssignment({ shifts, volunteers, settings, highs });
     expect(result.status).toBe('infeasible');
-    expect(result.infeasibilityDiagnosis?.issues.map(i => i.type)).toContain('group_limit_too_tight');
+    expect(result.infeasibilityDiagnosis?.issues.map(i => i.type)).toContain('block_limit_too_tight');
   }, 60000);
 });
 
-describe('hand edits against a group limit', () => {
+describe('hand edits against a block limit', () => {
   it('warns when an edit puts someone over the cap', () => {
     const { shifts, volunteers } = dinnerInstance();
     const issues = validateSchedule({
@@ -205,7 +213,7 @@ describe('hand edits against a group limit', () => {
       volunteers,
       settings: makeSettings({
         minPoints: 2, maxOver: 4, maxShifts: 4, guaranteeLevel: 0,
-        groupLimits: { Dinner: 1 }
+        blockRules: { Dinner: { mode: 'limit', max: 1 } }
       }),
       assignments: [
         { volunteerName: 'Ana', shiftId: 'd1' },
@@ -217,7 +225,7 @@ describe('hand edits against a group limit', () => {
       ]
     });
 
-    const over = issues.find(i => i.category === 'Over a group limit');
+    const over = issues.find(i => i.category === 'Over a block limit');
     expect(over?.volunteer).toBe('Ana');
     expect(over?.message).toMatch(/2 "Dinner" shifts, above the limit of 1/);
   });

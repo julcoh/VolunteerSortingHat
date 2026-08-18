@@ -1,7 +1,7 @@
 import type { Shift, Volunteer, Settings, SolverResult, Assignment } from '../../types';
 import { classifyStatus, columnValue, type HighsLike } from './highsTypes';
 import {
-  activeGroupLimits,
+  activeBlockLimits,
   bindingFullCampBlocks,
   hasSubmittedPreferences,
   undersizedFullCampBlocks
@@ -203,8 +203,9 @@ export async function solveShiftAssignment(input: SolverInput): Promise<SolverRe
    * than there are people cannot give everyone a shift however it is solved,
    * so it obliges nobody and its shifts fill by preference like any other.
    */
-  const fullCampBlocks = bindingFullCampBlocks(shifts, volunteers.length).map(b => b.shifts);
-  const looseBlocks = undersizedFullCampBlocks(shifts, volunteers.length);
+  const fullCampBlocks = bindingFullCampBlocks(shifts, volunteers.length, settings.blockRules)
+    .map(b => b.shifts);
+  const looseBlocks = undersizedFullCampBlocks(shifts, volunteers.length, settings.blockRules);
 
   /**
    * People who never submitted preferences. They are excluded from every
@@ -223,7 +224,7 @@ export async function solveShiftAssignment(input: SolverInput): Promise<SolverRe
    * dinner shift each". The exact mirror of a full-camp block, which is a
    * floor on the same count.
    */
-  const groupLimits = activeGroupLimits(shifts, settings.groupLimits ?? {});
+  const blockLimits = activeBlockLimits(shifts, settings.blockRules);
 
   // Build lookup maps
   const shiftById = new Map(shifts.map(s => [s.id, s]));
@@ -277,9 +278,9 @@ export async function solveShiftAssignment(input: SolverInput): Promise<SolverRe
       1, 'Analyzing Data', 17
     );
   }
-  for (const { group, limit } of groupLimits) {
+  for (const { block, limit } of blockLimits) {
     log(
-      `Limit: at most ${limit} "${group.name}" shift(s) per person`,
+      `Limit: at most ${limit} "${block.name}" shift(s) per person`,
       1, 'Analyzing Data', 18
     );
   }
@@ -313,13 +314,13 @@ export async function solveShiftAssignment(input: SolverInput): Promise<SolverRe
    * One row per capped group: this volunteer takes no more than the limit.
    * Also shared by both phases, for the same reason.
    */
-  function addGroupLimitConstraints(
+  function addBlockLimitConstraints(
     vName: string,
     varIndex: Map<string, number>,
     constraints: Constraint[]
   ): void {
-    for (const { group, limit } of groupLimits) {
-      const row = group.shifts.map(shift => varIndex.get(`${vName}|${shift.id}`)!);
+    for (const { block, limit } of blockLimits) {
+      const row = block.shifts.map(shift => varIndex.get(`${vName}|${shift.id}`)!);
       if (row.length === 0) continue;
       constraints.push({ row, val: row.map(() => 1), lower: -Infinity, upper: limit });
     }
@@ -645,7 +646,7 @@ export async function solveShiftAssignment(input: SolverInput): Promise<SolverRe
       // 2g. FULL-CAMP BLOCKS: one shift from each, for everybody
       addFullCampBlockConstraints(vName, varIndex, constraints);
       // 2g2. GROUP LIMITS: no more than N of any capped group
-      addGroupLimitConstraints(vName, varIndex, constraints);
+      addBlockLimitConstraints(vName, varIndex, constraints);
 
       // 2h. AVERAGE SATISFACTION CONSTRAINT
       // For avg satisfaction >= targetAvg:
@@ -964,7 +965,7 @@ export async function solveShiftAssignment(input: SolverInput): Promise<SolverRe
 
     // 5. Full-camp blocks. Only blocks big enough to hold the camp bind, so
     // only those can be the reason a schedule cannot be built.
-    const blockSummaries = bindingFullCampBlocks(shifts, volunteers.length);
+    const blockSummaries = bindingFullCampBlocks(shifts, volunteers.length, settings.blockRules);
     if (blockSummaries.length > 0) {
       // Pre-assigned hours shrink someone's whole band, so measure the block
       // floor against the tightest personal ceiling rather than the nominal one.
@@ -1015,15 +1016,15 @@ export async function solveShiftAssignment(input: SolverInput): Promise<SolverRe
     }
 
     // 5b. Group limits: a cap that cannot cover the group's own slots.
-    for (const { group, limit } of groupLimits) {
+    for (const { block, limit } of blockLimits) {
       const reachable = volunteers.length * limit;
-      if (reachable < group.capacity) {
+      if (reachable < block.capacity) {
         issues.push({
-          type: 'group_limit_too_tight',
+          type: 'block_limit_too_tight',
           description:
-            `"${group.name}" has ${group.capacity} slot(s) to fill, but a limit of ${limit} per ` +
+            `"${block.name}" has ${block.capacity} slot(s) to fill, but a limit of ${limit} per ` +
             `person across ${volunteers.length} volunteers only covers ${reachable}.`,
-          suggestion: `Raise the per-person limit for "${group.name}", or reduce the capacity of its shifts.`
+          suggestion: `Raise the per-person limit for "${block.name}", or reduce the capacity of its shifts.`
         });
       }
     }
@@ -1216,7 +1217,7 @@ export async function solveShiftAssignment(input: SolverInput): Promise<SolverRe
       // FULL-CAMP BLOCKS: one shift from each, for everybody
       addFullCampBlockConstraints(vName, varIndex, constraints);
       // GROUP LIMITS: no more than N of any capped group
-      addGroupLimitConstraints(vName, varIndex, constraints);
+      addBlockLimitConstraints(vName, varIndex, constraints);
 
       // FAIRNESS FLOOR: carry phase 1's result forward, so filling every shift
       // does not quietly throw away the egalitarian solution it worked out.

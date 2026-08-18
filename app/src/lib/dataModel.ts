@@ -1,4 +1,4 @@
-import type { Shift, Volunteer } from '../types';
+import type { Shift, Volunteer, BlockRule, BlockRules } from '../types';
 
 /**
  * Small shared facts about the input data.
@@ -30,24 +30,17 @@ export function volunteersWithPreferences(volunteers: Volunteer[]): Volunteer[] 
 }
 
 /**
- * Group shifts into full-camp blocks, keyed by block name.
+ * Blocks: the one way shifts are grouped.
  *
- * Order follows the first appearance of each block in the Shifts sheet, so
- * anything shown to the user reads in the same order as their spreadsheet.
- * Any number of blocks is supported; shifts with no block are left out.
+ * A block is whatever the Block column says, and nothing else. Grouping by
+ * Role was tried and dropped: it invented groups out of wording the user never
+ * meant as a group, and split one job whose rows happened to be phrased
+ * differently. A single explicit column is easier to reason about and to fix -
+ * if two rows should be one group, give them the same block name.
+ *
+ * What a block *means* is chosen per block on the Review page: either everyone
+ * takes at least one of its shifts, or nobody takes more than N.
  */
-export function getFullCampBlocks(shifts: Shift[]): Map<string, Shift[]> {
-  const blocks = new Map<string, Shift[]>();
-  for (const shift of shifts) {
-    const name = shift.block?.trim();
-    if (!name) continue;
-    const existing = blocks.get(name);
-    if (existing) existing.push(shift);
-    else blocks.set(name, [shift]);
-  }
-  return blocks;
-}
-
 export interface BlockSummary {
   name: string;
   shifts: Shift[];
@@ -59,115 +52,107 @@ export interface BlockSummary {
   maxHours: number;
 }
 
-export function summarizeFullCampBlocks(shifts: Shift[]): BlockSummary[] {
-  return [...getFullCampBlocks(shifts).entries()].map(([name, blockShifts]) => ({
-    name,
-    shifts: blockShifts,
-    capacity: blockShifts.reduce((sum, s) => sum + s.capacity, 0),
-    minHours: Math.min(...blockShifts.map(s => s.points)),
-    maxHours: Math.max(...blockShifts.map(s => s.points))
-  }));
-}
-
-/**
- * The group a shift belongs to for "how many of these may one person take".
- *
- * The Block name if there is one, otherwise the Role. Roles group naturally -
- * five separate Dinner Prep shifts across the week are obviously the same job -
- * so capping "one dinner each" needs no extra column at all. When roles are
- * worded inconsistently (two spellings of the same dinner shift), giving both
- * the same Block name unifies them.
- */
-export function shiftGroupKey(shift: Shift): string {
-  return shift.block?.trim() || shift.role.trim();
-}
-
-export interface ShiftGroup {
-  name: string;
-  shifts: Shift[];
-  capacity: number;
-  /** True when the group came from the Block column rather than the Role. */
-  fromBlock: boolean;
-}
-
-/**
- * Every group of shifts one person could take more than one of, in sheet
- * order. Groups with a single slot are included - a limit on them is
- * meaningless but harmless, and hiding them would make the list feel arbitrary.
- */
-export function getShiftGroups(shifts: Shift[]): ShiftGroup[] {
-  const groups = new Map<string, ShiftGroup>();
+/** Every named block, in the order they first appear in the Shifts sheet. */
+export function getBlocks(shifts: Shift[]): BlockSummary[] {
+  const blocks = new Map<string, BlockSummary>();
   for (const shift of shifts) {
-    const name = shiftGroupKey(shift);
+    const name = shift.block?.trim();
     if (!name) continue;
-    const existing = groups.get(name);
+    const existing = blocks.get(name);
     if (existing) {
       existing.shifts.push(shift);
       existing.capacity += shift.capacity;
+      existing.minHours = Math.min(existing.minHours, shift.points);
+      existing.maxHours = Math.max(existing.maxHours, shift.points);
     } else {
-      groups.set(name, {
+      blocks.set(name, {
         name,
         shifts: [shift],
         capacity: shift.capacity,
-        fromBlock: !!shift.block?.trim()
+        minHours: shift.points,
+        maxHours: shift.points
       });
     }
   }
-  return [...groups.values()];
+  return [...blocks.values()];
 }
 
 /**
- * Groups the user has capped, as name -> most shifts one person may take.
- * Entries naming a group that no longer exists are dropped, so editing the
- * shift list cannot leave a stale rule silently constraining the solve.
+ * What a block means, defaulting to the full-camp rule.
+ *
+ * The default matters for files written before rules were selectable, where a
+ * Block column meant "everyone takes one" and nothing else.
  */
-export function activeGroupLimits(
-  shifts: Shift[],
-  groupLimits: Record<string, number>
-): { group: ShiftGroup; limit: number }[] {
-  const byName = new Map(getShiftGroups(shifts).map(g => [g.name, g]));
-  const active: { group: ShiftGroup; limit: number }[] = [];
-  for (const [name, limit] of Object.entries(groupLimits)) {
-    const group = byName.get(name);
-    if (!group || !Number.isFinite(limit) || limit < 0) continue;
-    // A limit at or above the group size constrains nothing; skip it so the
-    // model stays small and the UI does not claim a rule that does nothing.
-    if (limit >= group.shifts.length) continue;
-    active.push({ group, limit });
-  }
-  return active;
+export function blockRuleFor(name: string, rules: BlockRules | undefined): BlockRule {
+  return rules?.[name] ?? { mode: 'full-camp' };
 }
 
 /**
  * Blocks that actually oblige everyone to take part.
  *
- * A block only binds if it has room for the whole camp. When it holds fewer
- * slots than there are people, "everyone takes one" is arithmetically
- * impossible - so rather than refusing to schedule, the block stops obliging
- * anyone and its shifts are filled by preference like ordinary shifts. Whoever
- * gets one, gets one.
- *
- * This is the difference between a camp-wide rota and a job that simply has
- * fewer seats than bodies, and only the data can tell them apart.
+ * A full-camp block only binds if it has room for the whole camp. When it
+ * holds fewer slots than there are people, "everyone takes one" is
+ * arithmetically impossible - so rather than refusing to schedule, the block
+ * stops obliging anyone and its shifts are filled by preference like ordinary
+ * shifts. Whoever gets one, gets one.
  */
-export function bindingFullCampBlocks(shifts: Shift[], volunteerCount: number): BlockSummary[] {
-  return summarizeFullCampBlocks(shifts).filter(b => b.capacity >= volunteerCount);
+export function bindingFullCampBlocks(
+  shifts: Shift[],
+  volunteerCount: number,
+  rules?: BlockRules
+): BlockSummary[] {
+  return getBlocks(shifts).filter(
+    b => blockRuleFor(b.name, rules).mode === 'full-camp' && b.capacity >= volunteerCount
+  );
 }
 
-/** Blocks named in the sheet that cannot hold the whole camp, so bind nobody. */
-export function undersizedFullCampBlocks(shifts: Shift[], volunteerCount: number): BlockSummary[] {
-  return summarizeFullCampBlocks(shifts).filter(b => b.capacity < volunteerCount);
+/** Full-camp blocks that cannot hold the whole camp, so bind nobody. */
+export function undersizedFullCampBlocks(
+  shifts: Shift[],
+  volunteerCount: number,
+  rules?: BlockRules
+): BlockSummary[] {
+  return getBlocks(shifts).filter(
+    b => blockRuleFor(b.name, rules).mode === 'full-camp' && b.capacity < volunteerCount
+  );
+}
+
+/**
+ * Blocks capped at N shifts per person, with only the caps that actually bite.
+ *
+ * A cap at or above the number of shifts in the block constrains nothing, so
+ * it is dropped - keeping the model small and stopping the UI claiming a rule
+ * that does nothing.
+ */
+export function activeBlockLimits(
+  shifts: Shift[],
+  rules?: BlockRules
+): { block: BlockSummary; limit: number }[] {
+  const active: { block: BlockSummary; limit: number }[] = [];
+  for (const block of getBlocks(shifts)) {
+    const rule = blockRuleFor(block.name, rules);
+    if (rule.mode !== 'limit') continue;
+    if (!Number.isFinite(rule.max) || rule.max < 0) continue;
+    if (rule.max >= block.shifts.length) continue;
+    active.push({ block, limit: rule.max });
+  }
+  return active;
 }
 
 /**
  * Hours every volunteer is committed to before any choice is made.
  *
- * Each binding block obliges everybody to take at least one of its shifts, so
- * the cheapest shift in each is a floor on everyone's workload. If that total
- * exceeds the maximum hours a person may be given, no schedule can exist -
- * worth saying plainly rather than letting the solver report a bare
- * "infeasible". Undersized blocks oblige nobody and so add nothing.
+ * Each binding full-camp block obliges everybody to take at least one of its
+ * shifts, so the cheapest shift in each is a floor on everyone's workload. If
+ * that total exceeds the maximum hours a person may be given, no schedule can
+ * exist - worth saying plainly rather than letting the solver report a bare
+ * "infeasible". Undersized and capped blocks oblige nobody and so add nothing.
  */
-export function mandatoryBlockHours(shifts: Shift[], volunteerCount: number): number {
-  return bindingFullCampBlocks(shifts, volunteerCount).reduce((sum, b) => sum + b.minHours, 0);
+export function mandatoryBlockHours(
+  shifts: Shift[],
+  volunteerCount: number,
+  rules?: BlockRules
+): number {
+  return bindingFullCampBlocks(shifts, volunteerCount, rules)
+    .reduce((sum, b) => sum + b.minHours, 0);
 }

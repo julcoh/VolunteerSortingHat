@@ -4,8 +4,7 @@ import { loadHighs } from '../loadHighs.node';
 import { makeShift, makeVolunteer, makeSettings } from '../testFixtures';
 import { checkSettingsFeasibility, detectOptimalSettings } from '../feasibilityChecker';
 import {
-  getFullCampBlocks,
-  summarizeFullCampBlocks,
+  getBlocks,
   mandatoryBlockHours,
   bindingFullCampBlocks,
   undersizedFullCampBlocks
@@ -43,13 +42,13 @@ describe('block grouping helpers', () => {
   ];
 
   it('groups shifts by block name and leaves ordinary shifts out', () => {
-    const blocks = getFullCampBlocks(shifts);
-    expect([...blocks.keys()]).toEqual(['Cleanup', 'Greeter']);
-    expect(blocks.get('Cleanup')!.map(s => s.id)).toEqual(['1', '2']);
+    const blocks = getBlocks(shifts);
+    expect(blocks.map(b => b.name)).toEqual(['Cleanup', 'Greeter']);
+    expect(blocks[0].shifts.map(s => s.id)).toEqual(['1', '2']);
   });
 
   it('measures each block by slots and by what taking part costs', () => {
-    const [cleanup, greeter] = summarizeFullCampBlocks(shifts);
+    const [cleanup, greeter] = getBlocks(shifts);
     expect(cleanup.capacity).toBe(3);
     expect(cleanup.minHours).toBe(1);
     expect(cleanup.maxHours).toBe(3);
@@ -75,7 +74,7 @@ describe('block grouping helpers', () => {
   });
 
   it('reports no blocks for a schedule that uses none', () => {
-    expect(summarizeFullCampBlocks([makeShift('1', '2026-08-01', 8, 10)])).toEqual([]);
+    expect(getBlocks([makeShift('1', '2026-08-01', 8, 10)])).toEqual([]);
   });
 });
 

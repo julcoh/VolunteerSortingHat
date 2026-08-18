@@ -1,5 +1,5 @@
 import type { Shift, Volunteer, Settings } from '../../types';
-import { activeGroupLimits, bindingFullCampBlocks, volunteersWithPreferences } from '../dataModel';
+import { activeBlockLimits, bindingFullCampBlocks, volunteersWithPreferences } from '../dataModel';
 
 /**
  * Bipartite matching to check if every volunteer can get at least one
@@ -344,7 +344,7 @@ export function checkSettingsFeasibility(
   // preference is considered, so they set a floor on both hours and shifts.
   // Only blocks with room for the whole camp bind - a smaller one obliges
   // nobody and simply fills by preference, so it constrains nothing.
-  const blocks = bindingFullCampBlocks(shifts, volunteers.length);
+  const blocks = bindingFullCampBlocks(shifts, volunteers.length, settings.blockRules);
   if (blocks.length > 0) {
     if (blocks.length > maxShifts) {
       return {
@@ -375,12 +375,12 @@ export function checkSettingsFeasibility(
   }
 
   // A per-person cap has to leave room for the group's own slots to be staffed.
-  for (const { group, limit } of activeGroupLimits(shifts, settings.groupLimits ?? {})) {
+  for (const { block, limit } of activeBlockLimits(shifts, settings.blockRules)) {
     const reachable = volunteers.length * limit;
-    if (reachable < group.capacity) {
+    if (reachable < block.capacity) {
       return {
         feasible: false,
-        reason: `"${group.name}" has ${group.capacity} slot(s) to fill, but allowing each of the ${volunteers.length} volunteers at most ${limit} only covers ${reachable}. Raise that limit to at least ${Math.ceil(group.capacity / volunteers.length)}.`
+        reason: `"${block.name}" has ${block.capacity} slot(s) to fill, but allowing each of the ${volunteers.length} volunteers at most ${limit} only covers ${reachable}. Raise that limit to at least ${Math.ceil(block.capacity / volunteers.length)}.`
       };
     }
   }

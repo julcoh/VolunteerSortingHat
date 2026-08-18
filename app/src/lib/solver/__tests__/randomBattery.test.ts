@@ -185,7 +185,7 @@ function checkInvariants(
 
     // 3. One shift from every block big enough to hold the camp. Smaller
     // blocks oblige nobody.
-    for (const block of bindingFullCampBlocks(shifts, volunteers.length)) {
+    for (const block of bindingFullCampBlocks(shifts, volunteers.length, settings.blockRules)) {
       const ids = new Set(block.shifts.map(s => s.id));
       expect(
         assigned.some(id => ids.has(id)),

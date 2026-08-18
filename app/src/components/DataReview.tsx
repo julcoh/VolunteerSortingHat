@@ -2,7 +2,7 @@ import { useState, useMemo } from 'react';
 import { useAppStore } from '../store/appStore';
 import { runSolver, SolveCancelled } from '../lib/solver/solverClient';
 import { checkSettingsFeasibility } from '../lib/solver/feasibilityChecker';
-import { summarizeFullCampBlocks, mandatoryBlockHours, getShiftGroups } from '../lib/dataModel';
+import { getBlocks, blockRuleFor, mandatoryBlockHours } from '../lib/dataModel';
 
 interface ValidationIssue {
   type: 'error' | 'warning';
@@ -43,27 +43,25 @@ export function DataReview() {
     ? (prefsCount / volunteersWhoRanked.length).toFixed(1)
     : '0';
 
-  // Full-camp blocks: groups of shifts everyone must take one of. A block
-  // with fewer slots than volunteers cannot oblige everyone, so it binds
-  // nobody and simply fills by preference.
-  const fullCampBlocks = useMemo(() => summarizeFullCampBlocks(shifts), [shifts]);
-  const bindingBlockCount = fullCampBlocks.filter(b => b.capacity >= volunteers.length).length;
-  const blockHoursFloor = mandatoryBlockHours(shifts, volunteers.length);
+  // Blocks are the one way shifts are grouped, and each carries its own rule:
+  // everyone takes one, or nobody takes more than N.
+  const blocks = useMemo(() => getBlocks(shifts), [shifts]);
+  const blockHoursFloor = mandatoryBlockHours(shifts, volunteers.length, settings.blockRules);
+  const bindingBlockCount = blocks.filter(
+    b => blockRuleFor(b.name, settings.blockRules).mode === 'full-camp' && b.capacity >= volunteers.length
+  ).length;
 
-  // Groups a per-person cap could apply to. Only those with more than one
-  // shift can be capped meaningfully, so single-shift roles are left out.
-  const shiftGroups = useMemo(
-    () => getShiftGroups(shifts).filter(g => g.shifts.length > 1),
-    [shifts]
-  );
-  const [showAllGroups, setShowAllGroups] = useState(false);
-  const limitedCount = shiftGroups.filter(g => settings.groupLimits[g.name] !== undefined).length;
+  /** The dropdown value for a block: 'full-camp' or 'limit:N'. */
+  const ruleValue = (name: string): string => {
+    const rule = blockRuleFor(name, settings.blockRules);
+    return rule.mode === 'full-camp' ? 'full-camp' : `limit:${rule.max}`;
+  };
 
-  const setGroupLimit = (name: string, value: number | null) => {
-    const next = { ...settings.groupLimits };
-    if (value === null) delete next[name];
-    else next[name] = value;
-    updateSettings({ groupLimits: next });
+  const setBlockRule = (name: string, value: string) => {
+    const next = { ...settings.blockRules };
+    if (value === 'full-camp') next[name] = { mode: 'full-camp' };
+    else next[name] = { mode: 'limit', max: Number(value.split(':')[1]) };
+    updateSettings({ blockRules: next });
   };
 
   // Comprehensive input validation (#008)
@@ -204,9 +202,10 @@ export function DataReview() {
     // Full-camp blocks: everyone must take a shift from each, so a block that
     // cannot hold the camp - or that costs more hours than people are allowed
     // to work - makes the whole schedule impossible.
-    const blocks = summarizeFullCampBlocks(shifts);
-    if (blocks.length > 0) {
-      const undersized = blocks.filter(b => b.capacity < volunteers.length);
+    const allBlocks = getBlocks(shifts);
+    const fullCamp = allBlocks.filter(b => blockRuleFor(b.name, settings.blockRules).mode === 'full-camp');
+    if (fullCamp.length > 0) {
+      const undersized = fullCamp.filter(b => b.capacity < volunteers.length);
       if (undersized.length > 0) {
         issues.push({
           type: 'warning',
@@ -216,7 +215,7 @@ export function DataReview() {
         });
       }
 
-      const oversized = blocks.filter(b => b.capacity > volunteers.length);
+      const oversized = fullCamp.filter(b => b.capacity > volunteers.length);
       if (oversized.length > 0) {
         issues.push({
           type: 'warning',
@@ -228,7 +227,7 @@ export function DataReview() {
 
       // Pre-assigned hours lower someone's whole band, so the person with the
       // most of them has the least room left for the shifts blocks force.
-      const bindingBlocks = blocks.filter(b => b.capacity >= volunteers.length);
+      const bindingBlocks = fullCamp.filter(b => b.capacity >= volunteers.length);
       const mandatoryHours = bindingBlocks.reduce((sum, b) => sum + b.minHours, 0);
       const tightest = volunteers.reduce((lowest, v) => {
         const ceiling = Math.max(0, settings.minPoints - v.preAssignedPoints) + settings.maxOver;
@@ -253,23 +252,23 @@ export function DataReview() {
       }
     }
 
-    // A per-person cap has to leave enough room to staff the group itself.
-    for (const group of getShiftGroups(shifts)) {
-      const limit = settings.groupLimits[group.name];
-      if (limit === undefined || volunteers.length === 0) continue;
-      const reachable = volunteers.length * limit;
-      if (reachable < group.capacity) {
+    // A per-person cap has to leave enough room to staff the block itself.
+    for (const block of allBlocks) {
+      const rule = blockRuleFor(block.name, settings.blockRules);
+      if (rule.mode !== 'limit' || volunteers.length === 0) continue;
+      const reachable = volunteers.length * rule.max;
+      if (reachable < block.capacity) {
         issues.push({
           type: 'error',
-          category: 'Group limit too tight',
-          message: `"${group.name}" needs ${group.capacity} slot(s) filled, but ${limit} per person across ${volunteers.length} volunteers only covers ${reachable}`,
-          details: [`Raise the limit to at least ${Math.ceil(group.capacity / volunteers.length)}, or reduce the capacity of those shifts.`]
+          category: 'Block limit too tight',
+          message: `"${block.name}" needs ${block.capacity} slot(s) filled, but ${rule.max} per person across ${volunteers.length} volunteers only covers ${reachable}`,
+          details: [`Raise the limit to at least ${Math.ceil(block.capacity / volunteers.length)}, or reduce the capacity of those shifts.`]
         });
       }
     }
 
     return issues;
-  }, [shifts, volunteers, settings.minPoints, settings.maxOver, settings.maxShifts, settings.groupLimits]);
+  }, [shifts, volunteers, settings.minPoints, settings.maxOver, settings.maxShifts, settings.blockRules]);
 
   // Live check on the settings themselves, so a slider dragged into an
   // impossible combination says so immediately rather than after a solve.
@@ -456,10 +455,10 @@ export function DataReview() {
               <span className="text-gray-500 dark:text-gray-400">Total hours available:</span>
               <span className="font-medium text-gray-800 dark:text-gray-200">{totalPoints}</span>
             </div>
-            {fullCampBlocks.length > 0 && (
+            {blocks.length > 0 && (
               <div className="flex justify-between">
-                <span className="text-gray-500 dark:text-gray-400">Full-camp blocks:</span>
-                <span className="font-medium text-gray-800 dark:text-gray-200">{fullCampBlocks.length}</span>
+                <span className="text-gray-500 dark:text-gray-400">Blocks:</span>
+                <span className="font-medium text-gray-800 dark:text-gray-200">{blocks.length}</span>
               </div>
             )}
           </div>
@@ -517,25 +516,21 @@ export function DataReview() {
         </div>
       </div>
 
-      {/* Full-Camp Blocks */}
-      {fullCampBlocks.length > 0 && (
+      {/* Blocks - the one grouping, each with its own rule */}
+      {blocks.length > 0 && (
         <div className="mb-6 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg shadow-sm">
           <div className="p-5 border-b border-gray-100 dark:border-gray-700">
-            <h3 className="text-lg font-semibold text-gray-700 dark:text-gray-200">Full-Camp Blocks</h3>
+            <h3 className="text-lg font-semibold text-gray-700 dark:text-gray-200">Shift Blocks</h3>
             <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">
-              {bindingBlockCount > 0 ? (
-                <>
-                  Every volunteer takes at least one shift from each group that has room for the
-                  whole camp. Those commit everyone to at least{' '}
+              Each block is a group of shifts from your <strong>Block</strong> column. Choose what
+              the group means: everyone takes one, or nobody takes more than a few.
+              {bindingBlockCount > 0 && (
+                <span className="block mt-1">
+                  The full-camp blocks commit everyone to at least{' '}
                   <strong>{blockHoursFloor.toFixed(1)} hours</strong> and{' '}
-                  <strong>{bindingBlockCount} shift{bindingBlockCount === 1 ? '' : 's'}</strong> before
-                  any preference is considered.
-                </>
-              ) : (
-                <>
-                  None of these groups has room for all {volunteers.length} volunteers, so none of
-                  them obliges anyone - their shifts are filled by preference like ordinary shifts.
-                </>
+                  <strong>{bindingBlockCount} shift{bindingBlockCount === 1 ? '' : 's'}</strong>{' '}
+                  before any preference is considered.
+                </span>
               )}
             </p>
           </div>
@@ -547,12 +542,41 @@ export function DataReview() {
                   <th className="px-3 py-2 text-center border-b border-gray-200 dark:border-gray-600 font-medium text-gray-600 dark:text-gray-300">Shifts</th>
                   <th className="px-3 py-2 text-center border-b border-gray-200 dark:border-gray-600 font-medium text-gray-600 dark:text-gray-300">Slots</th>
                   <th className="px-3 py-2 text-center border-b border-gray-200 dark:border-gray-600 font-medium text-gray-600 dark:text-gray-300">Hours each</th>
-                  <th className="px-3 py-2 text-left border-b border-gray-200 dark:border-gray-600 font-medium text-gray-600 dark:text-gray-300">Fit</th>
+                  <th className="px-3 py-2 text-left border-b border-gray-200 dark:border-gray-600 font-medium text-gray-600 dark:text-gray-300">Rule</th>
+                  <th className="px-3 py-2 text-left border-b border-gray-200 dark:border-gray-600 font-medium text-gray-600 dark:text-gray-300">What that means here</th>
                 </tr>
               </thead>
               <tbody className="bg-white dark:bg-gray-800">
-                {fullCampBlocks.map((block) => {
+                {blocks.map((block) => {
+                  const rule = blockRuleFor(block.name, settings.blockRules);
                   const spare = block.capacity - volunteers.length;
+                  const reachable = rule.mode === 'limit' ? volunteers.length * rule.max : 0;
+                  const tooTight = rule.mode === 'limit' && volunteers.length > 0 && reachable < block.capacity;
+
+                  let effect: string;
+                  let tone: string;
+                  if (rule.mode === 'full-camp') {
+                    if (spare < 0) {
+                      effect = `Only ${block.capacity} of ${volunteers.length} can get one - fills by preference instead`;
+                      tone = 'text-blue-600 dark:text-blue-400';
+                    } else if (spare > 0) {
+                      effect = `${spare} spare slot${spare === 1 ? '' : 's'} - some people take two`;
+                      tone = 'text-amber-600 dark:text-amber-400';
+                    } else {
+                      effect = `Exactly one each for ${volunteers.length} volunteers`;
+                      tone = 'text-green-600 dark:text-green-400';
+                    }
+                  } else if (tooTight) {
+                    effect = `Too tight - ${block.capacity} slots need at least ${Math.ceil(block.capacity / Math.max(1, volunteers.length))} each`;
+                    tone = 'text-red-600 dark:text-red-400';
+                  } else if (rule.max >= block.shifts.length) {
+                    effect = `No effect - the block only has ${block.shifts.length} shift${block.shifts.length === 1 ? '' : 's'}`;
+                    tone = 'text-gray-500 dark:text-gray-400';
+                  } else {
+                    effect = `Nobody gets more than ${rule.max} of these ${block.shifts.length} shifts`;
+                    tone = 'text-green-600 dark:text-green-400';
+                  }
+
                   return (
                     <tr key={block.name} className="hover:bg-gray-50 dark:hover:bg-gray-700">
                       <td className="px-3 py-2 border-b border-gray-200 dark:border-gray-700 font-medium text-gray-700 dark:text-gray-300">{block.name}</td>
@@ -561,105 +585,28 @@ export function DataReview() {
                       <td className="px-3 py-2 border-b border-gray-200 dark:border-gray-700 text-center text-gray-600 dark:text-gray-400">
                         {block.minHours === block.maxHours ? block.minHours : `${block.minHours} - ${block.maxHours}`}
                       </td>
-                      <td className={`px-3 py-2 border-b border-gray-200 dark:border-gray-700 ${
-                        spare < 0
-                          ? 'text-blue-600 dark:text-blue-400'
-                          : spare > 0
-                            ? 'text-amber-600 dark:text-amber-400'
-                            : 'text-green-600 dark:text-green-400'
-                      }`}>
-                        {spare < 0
-                          ? `Only ${block.capacity} of ${volunteers.length} get one - fills by preference`
-                          : spare > 0
-                            ? `${spare} spare slot${spare === 1 ? '' : 's'} - some people take two`
-                            : `Exactly one each for ${volunteers.length} volunteers`}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      )}
-
-      {/* Per-person limits on a kind of shift */}
-      {shiftGroups.length > 0 && (
-        <div className="mb-6 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg shadow-sm">
-          <div className="p-5 border-b border-gray-100 dark:border-gray-700">
-            <h3 className="text-lg font-semibold text-gray-700 dark:text-gray-200">Limit Repeats of the Same Job</h3>
-            <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">
-              Stop one person being given the same job over and over - "everyone gets at most one
-              dinner shift". Leave a group blank for no limit.
-              {limitedCount > 0 && (
-                <span className="block mt-1 text-blue-600 dark:text-blue-400">
-                  {limitedCount} group{limitedCount === 1 ? '' : 's'} limited.
-                </span>
-              )}
-            </p>
-          </div>
-          <div className="overflow-x-auto">
-            <table className="min-w-full text-sm">
-              <thead className="bg-gray-50 dark:bg-gray-700">
-                <tr>
-                  <th className="px-3 py-2 text-left border-b border-gray-200 dark:border-gray-600 font-medium text-gray-600 dark:text-gray-300">Group</th>
-                  <th className="px-3 py-2 text-center border-b border-gray-200 dark:border-gray-600 font-medium text-gray-600 dark:text-gray-300">Shifts</th>
-                  <th className="px-3 py-2 text-center border-b border-gray-200 dark:border-gray-600 font-medium text-gray-600 dark:text-gray-300">Slots</th>
-                  <th className="px-3 py-2 text-center border-b border-gray-200 dark:border-gray-600 font-medium text-gray-600 dark:text-gray-300">Max per person</th>
-                </tr>
-              </thead>
-              <tbody className="bg-white dark:bg-gray-800">
-                {(showAllGroups ? shiftGroups : shiftGroups.slice(0, 8)).map((group) => {
-                  const limit = settings.groupLimits[group.name];
-                  const needed = volunteers.length > 0 ? Math.ceil(group.capacity / volunteers.length) : 1;
-                  const tooTight = limit !== undefined && volunteers.length > 0 && limit * volunteers.length < group.capacity;
-                  return (
-                    <tr key={group.name} className="hover:bg-gray-50 dark:hover:bg-gray-700">
-                      <td className="px-3 py-2 border-b border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-300">
-                        {group.name}
-                        {group.fromBlock && (
-                          <span className="ml-2 px-2 py-0.5 rounded text-xs bg-purple-100 dark:bg-purple-900/40 text-purple-700 dark:text-purple-300">block</span>
-                        )}
-                      </td>
-                      <td className="px-3 py-2 border-b border-gray-200 dark:border-gray-700 text-center text-gray-600 dark:text-gray-400">{group.shifts.length}</td>
-                      <td className="px-3 py-2 border-b border-gray-200 dark:border-gray-700 text-center text-gray-600 dark:text-gray-400">{group.capacity}</td>
-                      <td className="px-3 py-1 border-b border-gray-200 dark:border-gray-700 text-center">
+                      <td className="px-3 py-1 border-b border-gray-200 dark:border-gray-700">
                         <select
-                          value={limit === undefined ? '' : String(limit)}
-                          onChange={(e) => setGroupLimit(group.name, e.target.value === '' ? null : Number(e.target.value))}
+                          aria-label={`Rule for ${block.name}`}
+                          value={ruleValue(block.name)}
+                          onChange={(e) => setBlockRule(block.name, e.target.value)}
                           className={`px-2 py-1 rounded border bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 ${
-                            tooTight
-                              ? 'border-red-400 dark:border-red-600'
-                              : 'border-gray-200 dark:border-gray-600'
+                            tooTight ? 'border-red-400 dark:border-red-600' : 'border-gray-200 dark:border-gray-600'
                           }`}
                         >
-                          <option value="">No limit</option>
-                          {Array.from({ length: Math.min(group.shifts.length - 1, 5) }, (_, i) => i + 1).map(n => (
-                            <option key={n} value={n}>{n}</option>
+                          <option value="full-camp">Everyone takes one</option>
+                          {Array.from({ length: Math.max(1, Math.min(block.shifts.length, 5)) }, (_, i) => i + 1).map(n => (
+                            <option key={n} value={`limit:${n}`}>At most {n} each</option>
                           ))}
                         </select>
-                        {tooTight && (
-                          <div className="text-xs text-red-600 dark:text-red-400 mt-1">
-                            needs at least {needed}
-                          </div>
-                        )}
                       </td>
+                      <td className={`px-3 py-2 border-b border-gray-200 dark:border-gray-700 ${tone}`}>{effect}</td>
                     </tr>
                   );
                 })}
               </tbody>
             </table>
           </div>
-          {shiftGroups.length > 8 && (
-            <div className="px-5 py-3 border-t border-gray-100 dark:border-gray-700">
-              <button
-                onClick={() => setShowAllGroups(!showAllGroups)}
-                className="text-sm text-blue-600 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-300"
-              >
-                {showAllGroups ? 'Show fewer' : `Show all ${shiftGroups.length} groups`}
-              </button>
-            </div>
-          )}
         </div>
       )}
 
@@ -945,7 +892,7 @@ export function DataReview() {
                 <th className="px-3 py-2 text-left border-b border-gray-200 dark:border-gray-600 font-medium text-gray-600 dark:text-gray-300">Date</th>
                 <th className="px-3 py-2 text-left border-b border-gray-200 dark:border-gray-600 font-medium text-gray-600 dark:text-gray-300">Role</th>
                 <th className="px-3 py-2 text-left border-b border-gray-200 dark:border-gray-600 font-medium text-gray-600 dark:text-gray-300">Time</th>
-                {fullCampBlocks.length > 0 && (
+                {blocks.length > 0 && (
                   <th className="px-3 py-2 text-left border-b border-gray-200 dark:border-gray-600 font-medium text-gray-600 dark:text-gray-300">Block</th>
                 )}
                 <th className="px-3 py-2 text-center border-b border-gray-200 dark:border-gray-600 font-medium text-gray-600 dark:text-gray-300">Capacity</th>
@@ -962,7 +909,7 @@ export function DataReview() {
                     {shift.startTime.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} -
                     {shift.endTime.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                   </td>
-                  {fullCampBlocks.length > 0 && (
+                  {blocks.length > 0 && (
                     <td className="px-3 py-2 border-b border-gray-200 dark:border-gray-700">
                       {shift.block
                         ? <span className="px-2 py-0.5 rounded text-xs bg-purple-100 dark:bg-purple-900/40 text-purple-700 dark:text-purple-300">{shift.block}</span>

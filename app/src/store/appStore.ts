@@ -97,7 +97,7 @@ const defaultSettings: Settings = {
   detectedMinPoints: { min: 0, max: 10, recommended: 6 },
   detectedMaxOver: { min: 0, max: 5, recommended: 2 },
   detectedMaxShifts: { min: 1, max: 20, recommended: 10 },
-  groupLimits: {},
+  blockRules: {},
   seed: Math.floor(Math.random() * 1000000)
 };
 

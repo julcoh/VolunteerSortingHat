@@ -25,6 +25,21 @@ export interface Volunteer {
   preferences: Map<string, number>;  // shiftId -> rank (1-5, lower is better)
 }
 
+/**
+ * The two things a block can mean.
+ *
+ * 'full-camp' - everyone takes at least one shift from the block.
+ * 'limit'     - nobody takes more than `max` shifts from it.
+ *
+ * They are mirror images: a floor under how many of a block's shifts one
+ * person gets, or a ceiling on it.
+ */
+export type BlockRule =
+  | { mode: 'full-camp' }
+  | { mode: 'limit'; max: number };
+
+export type BlockRules = Record<string, BlockRule>;
+
 export interface SettingsRange {
   min: number;
   max: number;
@@ -50,11 +65,11 @@ export interface Settings {
   detectedMaxShifts: SettingsRange;
 
   /**
-   * Most shifts one person may take from a given group, keyed by group name
-   * (the Block name, or the Role when there is no Block). Absent means no
-   * limit. This is how "everyone does at most one dinner shift" is expressed.
+   * What each named block means, keyed by block name. A block with no entry
+   * uses the full-camp rule, which is what a Block column meant before the
+   * rule was selectable.
    */
-  groupLimits: Record<string, number>;
+  blockRules: BlockRules;
 
   // Internal (not shown to user)
   seed: number;           // Random seed for tie-breaking

@@ -216,6 +216,22 @@ at `0.85F + 1.5`, which drops below `F` once it passes ~8.9 - so camps asking
 for 7+ hours a head were infeasible by arithmetic. The band is now centred on
 the fair share instead, which leaves already-working tight camps unchanged.
 
+### Manual Edits
+
+`appStore.manualAssignments` holds hand edits made on the results page; null
+means untouched. `getAssignments()` returns it or the solver's list, and
+`getShiftAssignments`/`getVolunteerRosters`/`getAuditData` all read through it,
+so the tables, the metrics and all three exports follow an edit with no
+per-consumer plumbing. `setSolverResult` clears it - edits belong to the
+schedule they were made against.
+
+`lib/scheduleValidation.ts` re-checks a schedule against the same rules the
+solver enforces (exact fill, no overlap, hours band against pre-assigned
+hours, shift cap, binding-block coverage, guarantee for people who ranked
+something) and returns issues rather than blocking. Hand edits are allowed to
+violate constraints deliberately; the requirement is only that nothing breaks
+silently.
+
 ### Optimization Model
 
 Binary variables `x[v,s]` = volunteer v works shift s.

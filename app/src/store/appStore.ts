@@ -5,10 +5,12 @@ import type {
   Settings,
   SolverResult,
   AppStep,
+  Assignment,
   ShiftAssignment,
   VolunteerRoster,
   AuditData
 } from '../types';
+import { sameAssignments } from '../lib/scheduleValidation';
 import { detectOptimalSettings } from '../lib/solver/feasibilityChecker';
 
 interface AppState {
@@ -58,6 +60,20 @@ interface AppState {
   addSolverProgress: (message: string | { message: string; phase?: number; phaseLabel?: string; progress?: number }) => void;
   clearSolverProgress: () => void;
   setSolverResult: (result: SolverResult | null) => void;
+
+  /**
+   * Hand edits made on the results page. Null means "untouched - use exactly
+   * what the optimizer returned". Once set, this is the schedule everything
+   * downstream reads: the tables, the metrics and every export.
+   */
+  manualAssignments: Assignment[] | null;
+  /** The schedule as displayed - hand edits if any, otherwise the solver's. */
+  getAssignments: () => Assignment[];
+  moveAssignment: (volunteerName: string, fromShiftId: string, toShiftId: string) => void;
+  removeAssignment: (volunteerName: string, shiftId: string) => void;
+  addAssignment: (volunteerName: string, shiftId: string) => void;
+  resetAssignments: () => void;
+  hasManualEdits: () => boolean;
 
   // Stops the running solve. Null when nothing is running.
   cancelSolve: (() => void) | null;
@@ -171,6 +187,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     parseErrors: [],
     parseWarnings: [],
     solverResult: null,
+    manualAssignments: null,
     solverStatus: 'idle',
     solverProgress: [],
     step: 'upload'
@@ -190,16 +207,58 @@ export const useAppStore = create<AppState>((set, get) => ({
   clearSolverProgress: () => set({ solverProgress: [] }),
   setSolverResult: (result) => set({
     solverResult: result,
+    // A fresh solve replaces any hand edits - they belonged to the old schedule.
+    manualAssignments: null,
     solverStatus: result ? 'complete' : 'idle',
     step: result && result.status !== 'error' && result.status !== 'infeasible' ? 'results' : get().step
   }),
 
+  manualAssignments: null,
+
+  getAssignments: () => {
+    const { manualAssignments, solverResult } = get();
+    return manualAssignments ?? solverResult?.assignments ?? [];
+  },
+
+  moveAssignment: (volunteerName, fromShiftId, toShiftId) => {
+    if (fromShiftId === toShiftId) return;
+    const current = get().getAssignments();
+    // Moving onto a shift they are already on is a removal, not a duplicate.
+    const alreadyThere = current.some(
+      a => a.volunteerName === volunteerName && a.shiftId === toShiftId
+    );
+    const next = current
+      .filter(a => !(a.volunteerName === volunteerName && a.shiftId === fromShiftId))
+      .concat(alreadyThere ? [] : [{ volunteerName, shiftId: toShiftId }]);
+    set({ manualAssignments: next });
+  },
+
+  removeAssignment: (volunteerName, shiftId) => set({
+    manualAssignments: get().getAssignments()
+      .filter(a => !(a.volunteerName === volunteerName && a.shiftId === shiftId))
+  }),
+
+  addAssignment: (volunteerName, shiftId) => {
+    const current = get().getAssignments();
+    if (current.some(a => a.volunteerName === volunteerName && a.shiftId === shiftId)) return;
+    set({ manualAssignments: [...current, { volunteerName, shiftId }] });
+  },
+
+  resetAssignments: () => set({ manualAssignments: null }),
+
+  hasManualEdits: () => {
+    const { manualAssignments, solverResult } = get();
+    if (!manualAssignments) return false;
+    return !sameAssignments(manualAssignments, solverResult?.assignments ?? []);
+  },
+
   getShiftAssignments: () => {
     const { shifts, solverResult } = get();
-    if (!solverResult || solverResult.assignments.length === 0) return [];
+    const assignments = get().getAssignments();
+    if (!solverResult) return [];
 
     const assignmentMap = new Map<string, string[]>();
-    for (const a of solverResult.assignments) {
+    for (const a of assignments) {
       const vols = assignmentMap.get(a.shiftId) || [];
       vols.push(a.volunteerName);
       assignmentMap.set(a.shiftId, vols);
@@ -217,12 +276,13 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   getVolunteerRosters: () => {
     const { shifts, volunteers, solverResult } = get();
-    if (!solverResult || solverResult.assignments.length === 0) return [];
+    const assignments = get().getAssignments();
+    if (!solverResult) return [];
 
     const shiftById = new Map(shifts.map(s => [s.id, s]));
     const rosterMap = new Map<string, string[]>();
 
-    for (const a of solverResult.assignments) {
+    for (const a of assignments) {
       const shifts = rosterMap.get(a.volunteerName) || [];
       shifts.push(a.shiftId);
       rosterMap.set(a.volunteerName, shifts);
@@ -256,12 +316,13 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   getAuditData: () => {
     const { shifts, volunteers, solverResult } = get();
-    if (!solverResult || solverResult.assignments.length === 0) return [];
+    const assignments = get().getAssignments();
+    if (!solverResult) return [];
 
     const shiftById = new Map(shifts.map(s => [s.id, s]));
     const rosterMap = new Map<string, string[]>();
 
-    for (const a of solverResult.assignments) {
+    for (const a of assignments) {
       const shifts = rosterMap.get(a.volunteerName) || [];
       shifts.push(a.shiftId);
       rosterMap.set(a.volunteerName, shifts);

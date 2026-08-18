@@ -1,6 +1,7 @@
 import { useState, useMemo } from 'react';
 import { useAppStore } from '../store/appStore';
 import { hasSubmittedPreferences } from '../lib/dataModel';
+import { validateSchedule, type ScheduleIssue } from '../lib/scheduleValidation';
 import * as XLSX from 'xlsx';
 import type { jsPDF } from 'jspdf';
 
@@ -31,8 +32,35 @@ export function Results() {
     getShiftAssignments,
     getVolunteerRosters,
     getAuditData,
+    getAssignments,
+    moveAssignment,
+    removeAssignment,
+    addAssignment,
+    resetAssignments,
+    hasManualEdits,
     clearData
   } = useAppStore();
+
+  // Hand edits made on this page. Everything below - tables, metrics, exports -
+  // already reads through the store, so it all follows automatically.
+  const [editing, setEditing] = useState(false);
+  const [addingTo, setAddingTo] = useState<string | null>(null);
+  const assignments = getAssignments();
+  const edited = hasManualEdits();
+
+  const scheduleIssues = useMemo<ScheduleIssue[]>(() => {
+    if (!solverResult || assignments.length === 0) return [];
+    return validateSchedule({ shifts, volunteers, settings, assignments });
+  }, [shifts, volunteers, settings, assignments, solverResult]);
+
+  const issuesByShift = useMemo(() => {
+    const map = new Map<string, ScheduleIssue[]>();
+    for (const issue of scheduleIssues) {
+      if (!issue.shiftId) continue;
+      map.set(issue.shiftId, [...(map.get(issue.shiftId) ?? []), issue]);
+    }
+    return map;
+  }, [scheduleIssues]);
 
   const shiftAssignments = getShiftAssignments();
   const volunteerRosters = getVolunteerRosters();
@@ -729,6 +757,27 @@ export function Results() {
         </div>
       </div>
 
+      {/* Hand edits change what every table and export says, so they are stated
+          at the top rather than only on the tab where they were made. */}
+      {edited && (
+        <div className="mb-6 p-4 rounded-lg bg-blue-50 dark:bg-blue-900/30 border border-blue-200 dark:border-blue-800">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <p className="text-blue-900 dark:text-blue-200">
+              <strong>You have edited this schedule by hand.</strong>{' '}
+              {scheduleIssues.filter(i => i.severity === 'error').length > 0
+                ? `${scheduleIssues.filter(i => i.severity === 'error').length} problem(s) need attention - see the Shift Assignments tab.`
+                : 'Everything below, and every download, reflects your version.'}
+            </p>
+            <button
+              onClick={resetAssignments}
+              className="flex-shrink-0 px-3 py-2 text-sm border border-blue-300 dark:border-blue-700 text-blue-800 dark:text-blue-200 rounded-lg hover:bg-blue-100 dark:hover:bg-blue-900/50"
+            >
+              Undo all my changes
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Status Banner */}
       <div className={`mb-6 p-4 rounded-lg ${
         solverResult?.phase === 1 ? 'bg-green-50 dark:bg-green-900/30 border border-green-200 dark:border-green-800' :
@@ -1257,7 +1306,72 @@ export function Results() {
       )}
 
       {activeTab === 'shifts' && (
-        <div className="overflow-x-auto">
+        <div>
+          <div className="mb-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 p-4 bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg">
+            <div>
+              <p className="font-medium text-gray-800 dark:text-gray-200">
+                {editing ? 'Editing assignments' : 'Assignments'}
+              </p>
+              <p className="text-sm text-gray-500 dark:text-gray-400 mt-0.5">
+                {editing
+                  ? 'Use the arrow beside a name to move or remove them, or "+ Add" to put someone on a shift. Everything else on this page - and every export - follows your changes.'
+                  : 'Need to rearrange something before you send this out? Switch on editing.'}
+              </p>
+            </div>
+            <div className="flex items-center gap-2 flex-shrink-0">
+              {edited && (
+                <button
+                  onClick={resetAssignments}
+                  className="px-3 py-2 text-sm border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-200 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700"
+                >
+                  Undo all my changes
+                </button>
+              )}
+              <button
+                onClick={() => { setEditing(!editing); setAddingTo(null); }}
+                className={`px-4 py-2 text-sm font-medium rounded-lg ${
+                  editing
+                    ? 'bg-blue-600 hover:bg-blue-700 text-white'
+                    : 'border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700'
+                }`}
+              >
+                {editing ? 'Done editing' : 'Edit assignments'}
+              </button>
+            </div>
+          </div>
+
+          {/* Everything the current schedule breaks, hand-made or not. Shown
+              while editing so a consequence is never discovered at the event. */}
+          {editing && scheduleIssues.length > 0 && (
+            <div className="mb-4 p-4 bg-amber-50 dark:bg-amber-900/30 border border-amber-200 dark:border-amber-800 rounded-lg">
+              <p className="font-medium text-amber-900 dark:text-amber-200 mb-2">
+                {scheduleIssues.filter(i => i.severity === 'error').length} problem(s) and{' '}
+                {scheduleIssues.filter(i => i.severity === 'warning').length} thing(s) worth knowing
+              </p>
+              <ul className="text-sm space-y-1 max-h-56 overflow-y-auto">
+                {scheduleIssues.map((issue, i) => (
+                  <li
+                    key={i}
+                    className={issue.severity === 'error'
+                      ? 'text-red-700 dark:text-red-300'
+                      : 'text-amber-800 dark:text-amber-300'}
+                  >
+                    <span className="font-medium">{issue.category}:</span> {issue.message}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {editing && scheduleIssues.length === 0 && (
+            <div className="mb-4 p-4 bg-green-50 dark:bg-green-900/30 border border-green-200 dark:border-green-800 rounded-lg">
+              <p className="text-green-800 dark:text-green-200 text-sm">
+                This schedule breaks none of your rules - every shift staffed, nobody double-booked,
+                everyone inside their hours.
+              </p>
+            </div>
+          )}
+
+          <div className="overflow-x-auto">
           <table className="min-w-full border border-gray-200 dark:border-gray-700 text-sm">
             <thead className="bg-gray-50 dark:bg-gray-700">
               <tr>
@@ -1288,16 +1402,93 @@ export function Results() {
                   )}
                   <td className="px-3 py-2 border-b border-gray-200 dark:border-gray-700 text-center text-gray-700 dark:text-gray-300">{s.capacity}</td>
                   <td className="px-3 py-2 border-b border-gray-200 dark:border-gray-700 text-center">
-                    <span className={s.volunteers.length < s.capacity ? 'text-yellow-600 dark:text-yellow-400 font-bold' : 'text-green-600 dark:text-green-400'}>
+                    <span className={
+                      s.volunteers.length < s.capacity
+                        ? 'text-yellow-600 dark:text-yellow-400 font-bold'
+                        : s.volunteers.length > s.capacity
+                          ? 'text-red-600 dark:text-red-400 font-bold'
+                          : 'text-green-600 dark:text-green-400'
+                    }>
                       {s.volunteers.length}
                     </span>
                   </td>
                   <td className="px-3 py-2 border-b border-gray-200 dark:border-gray-700 text-center text-gray-700 dark:text-gray-300">{s.points}</td>
-                  <td className="px-3 py-2 border-b border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-300">{s.volunteers.join(', ')}</td>
+                  <td className="px-3 py-2 border-b border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-300">
+                    {!editing ? (
+                      s.volunteers.join(', ')
+                    ) : (
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {s.volunteers.map((name) => (
+                          <span
+                            key={name}
+                            className="inline-flex items-center gap-1 pl-2 pr-1 py-0.5 rounded bg-blue-50 dark:bg-blue-900/40 border border-blue-200 dark:border-blue-700 text-blue-900 dark:text-blue-200"
+                          >
+                            {name}
+                            <select
+                              aria-label={`Move ${name} off ${s.shiftId}`}
+                              value=""
+                              onChange={(e) => {
+                                const target = e.target.value;
+                                if (!target) return;
+                                if (target === '__remove') removeAssignment(name, s.shiftId);
+                                else moveAssignment(name, s.shiftId, target);
+                              }}
+                              className="bg-transparent text-xs cursor-pointer border-0 focus:ring-0 text-blue-700 dark:text-blue-300"
+                              title="Move or remove"
+                            >
+                              <option value="">&#9662;</option>
+                              <option value="__remove">Remove from this shift</option>
+                              {shifts
+                                .filter(other => other.id !== s.shiftId)
+                                .map(other => (
+                                  <option key={other.id} value={other.id}>
+                                    Move to {other.id} - {other.role}
+                                  </option>
+                                ))}
+                            </select>
+                          </span>
+                        ))}
+
+                        {addingTo === s.shiftId ? (
+                          <select
+                            autoFocus
+                            aria-label={`Add someone to ${s.shiftId}`}
+                            value=""
+                            onChange={(e) => {
+                              if (e.target.value) addAssignment(e.target.value, s.shiftId);
+                              setAddingTo(null);
+                            }}
+                            onBlur={() => setAddingTo(null)}
+                            className="text-xs px-2 py-1 rounded border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-800 dark:text-gray-200"
+                          >
+                            <option value="">Choose a volunteer...</option>
+                            {volunteers
+                              .filter(v => !s.volunteers.includes(v.name))
+                              .map(v => <option key={v.name} value={v.name}>{v.name}</option>)}
+                          </select>
+                        ) : (
+                          <button
+                            onClick={() => setAddingTo(s.shiftId)}
+                            className="px-2 py-0.5 rounded border border-dashed border-gray-400 dark:border-gray-500 text-gray-500 dark:text-gray-400 hover:border-blue-500 hover:text-blue-600 dark:hover:text-blue-400 text-xs"
+                          >
+                            + Add
+                          </button>
+                        )}
+                      </div>
+                    )}
+                    {issuesByShift.has(s.shiftId) && (
+                      <div className="mt-1 text-xs text-red-600 dark:text-red-400">
+                        {issuesByShift.get(s.shiftId)!.map((i, idx) => (
+                          <div key={idx}>{i.message}</div>
+                        ))}
+                      </div>
+                    )}
+                  </td>
                 </tr>
               ))}
             </tbody>
           </table>
+          </div>
         </div>
       )}
 

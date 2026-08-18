@@ -246,6 +246,13 @@ export function FileUpload() {
               the preference guarantee - rather than leaving you with nothing. It always tells you
               exactly what it changed.
             </p>
+            <p>
+              <strong>You always get the last word.</strong> On the results page you can move people
+              between shifts, take someone off, or add someone, before you export. The tool
+              re-checks everything as you go and tells you what any change costs - a shift left
+              short, someone double-booked, someone pushed over their hours - and one click puts it
+              all back.
+            </p>
             <p className="text-gray-500 dark:text-gray-400 text-xs mt-2">
               Settings like minimum/maximum shifts per person can be adjusted on the Review page after upload.
             </p>
@@ -347,7 +354,8 @@ export function FileUpload() {
             <li><strong>Review:</strong> Check your data and adjust optimization settings</li>
             <li><strong>Optimize:</strong> The algorithm runs - usually a few seconds, up to a
               minute or two for a large camp or a heavily oversubscribed schedule</li>
-            <li><strong>Results:</strong> View assignments, statistics, and export to Excel or CSV</li>
+            <li><strong>Results:</strong> View assignments and statistics, rearrange anything by
+              hand if you need to, then export to Excel or CSV</li>
           </ol>
         </CollapsibleSection>
       </div>

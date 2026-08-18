@@ -123,13 +123,24 @@ export interface ShiftAssignment {
 export interface VolunteerRoster {
   name: string;
   shifts: string[];
+  /** Hours from shifts this run assigned - what appears on their roster. */
   totalPoints: number;
+  /** Hours already worked outside this tool, carried through for reporting. */
+  preAssignedPoints: number;
+  /**
+   * Assigned plus pre-assigned: what this person is on the hook for in total.
+   * This is the figure the workload fairness guarantee actually bounds, so it
+   * is the one to compare people by.
+   */
+  totalCommitment: number;
   rankHits: number[];  // count of shifts at each rank 1-5
 }
 
 export interface AuditData {
   volunteer: string;
   totalPoints: number;
+  preAssignedPoints: number;
+  totalCommitment: number;
   numShifts: number;
   rankHits: { [rank: number]: number };
   assignedShifts: string[];

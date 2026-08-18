@@ -197,7 +197,10 @@ Note what is and is not equalised:
   `preAssignedHours` in the data - by design, since someone who already worked
   4 hours elsewhere should be given correspondingly fewer. Benchmark mean 2.44.
   `benchmark.ts` reports both; `commitmentSpread` is the one that measures the
-  guarantee.
+  guarantee. `VolunteerRoster` and `AuditData` carry `preAssignedPoints` and
+  `totalCommitment` alongside `totalPoints` so the Results page and the Excel
+  export can show the figure the guarantee actually bounds; the extra columns
+  are hidden when no volunteer has pre-assigned hours.
 - **Shift count** is capped by `maxShifts` but not equalised. Three 2-hour
   shifts and two 3-hour shifts both satisfy a 6-hour target.
 

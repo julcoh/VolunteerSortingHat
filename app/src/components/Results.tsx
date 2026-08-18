@@ -9,6 +9,7 @@ type Tab = 'shifts' | 'roster' | 'audit' | 'summary';
 interface VolunteerWarning {
   name: string;
   totalPoints: number;
+  totalCommitment: number;
   numShifts: number;
   belowMinPoints: boolean;
   aboveMaxPoints: boolean;
@@ -38,6 +39,10 @@ export function Results() {
   const auditData = getAuditData();
 
   const hasBlocks = shifts.some(s => s.block);
+  // Pre-assigned hours only need their own columns when somebody has some.
+  // Otherwise assigned hours and total commitment are the same number and a
+  // second column of identical figures is just noise.
+  const hasPreAssigned = volunteers.some(v => v.preAssignedPoints > 0);
   const volByName = useMemo(() => new Map(volunteers.map(v => [v.name, v])), [volunteers]);
 
   // Calculate summary stats
@@ -82,6 +87,7 @@ export function Results() {
         warnings.push({
           name: roster.name,
           totalPoints: roster.totalPoints,
+          totalCommitment: roster.totalCommitment,
           numShifts: roster.shifts.length,
           belowMinPoints,
           aboveMaxPoints,
@@ -224,11 +230,18 @@ export function Results() {
       ? (totalShiftsFromPrefs / totalAssignmentsCount) * 100
       : 0;
 
-    // Hours distribution
+    // Hours distribution. Assigned hours are what this run handed out; total
+    // commitment adds what people had already worked, and is the figure the
+    // workload guarantee actually bounds - so both are reported.
     const pointsArray = volunteerRosters.map(r => r.totalPoints);
     const avgPoints = pointsArray.length > 0 ? pointsArray.reduce((a, b) => a + b, 0) / pointsArray.length : 0;
     const minPoints = pointsArray.length > 0 ? Math.min(...pointsArray) : 0;
     const maxPoints = pointsArray.length > 0 ? Math.max(...pointsArray) : 0;
+
+    const commitmentArray = volunteerRosters.map(r => r.totalCommitment);
+    const avgCommitment = commitmentArray.length > 0 ? commitmentArray.reduce((a, b) => a + b, 0) / commitmentArray.length : 0;
+    const minCommitment = commitmentArray.length > 0 ? Math.min(...commitmentArray) : 0;
+    const maxCommitment = commitmentArray.length > 0 ? Math.max(...commitmentArray) : 0;
 
     // Volunteers meeting minimum (considering preAssignedPoints)
     let volunteersMetMinimum = 0;
@@ -265,6 +278,9 @@ export function Results() {
       avgPoints,
       minPoints,
       maxPoints,
+      avgCommitment,
+      minCommitment,
+      maxCommitment,
       volunteersMetMinimum,
       // People left out of the satisfaction figures above
       volunteersWithoutPrefs,
@@ -456,6 +472,13 @@ export function Results() {
         ['Satisfaction Range:', `${metrics.minSatisfaction} - ${metrics.maxSatisfaction}`],
         ['Std Dev (lower = more fair):', metrics.stdDevSatisfaction.toFixed(2)],
         [''],
+        ['=== WORKLOAD ==='],
+        ['Assigned hours (this run) - range:', `${metrics.minPoints} - ${metrics.maxPoints}`],
+        ['Assigned hours - average:', metrics.avgPoints.toFixed(1)],
+        ['Total hours incl. pre-assigned - range:', `${metrics.minCommitment} - ${metrics.maxCommitment}`],
+        ['Total hours incl. pre-assigned - average:', metrics.avgCommitment.toFixed(1)],
+        ['Total commitment is the figure the workload fairness rule bounds.'],
+        [''],
         ['=== PREFERENCE DISTRIBUTION ==='],
         ['#1 Choices Assigned:', preferenceHistogram.rank1],
         ['#2 Choices Assigned:', preferenceHistogram.rank2],
@@ -476,15 +499,15 @@ export function Results() {
         ['=== VOLUNTEERS OUTSIDE THE ORIGINAL SETTINGS ==='],
         ['Named so the effect of the loosening above is visible, not just its size.'],
         [''],
-        ['Volunteer', 'Hours', 'Shifts', 'What differs']
+        ['Volunteer', 'Assigned Hours', 'Total Hours (incl. pre-assigned)', 'Shifts', 'What differs']
       );
       for (const w of volunteerWarnings) {
-        reportData.push([w.name, w.totalPoints, w.numShifts, describeWarning(w)]);
+        reportData.push([w.name, w.totalPoints, w.totalCommitment, w.numShifts, describeWarning(w)]);
       }
     }
 
     const reportSheet = XLSX.utils.aoa_to_sheet(reportData);
-    reportSheet['!cols'] = [{ wch: 38 }, { wch: 22 }, { wch: 10 }, { wch: 60 }];
+    reportSheet['!cols'] = [{ wch: 38 }, { wch: 22 }, { wch: 30 }, { wch: 10 }, { wch: 60 }];
     XLSX.utils.book_append_sheet(wb, reportSheet, 'Report');
 
     // ===== SHIFT ASSIGNMENTS SHEET =====
@@ -508,7 +531,9 @@ export function Results() {
     const rosterData = volunteerRosters.map(r => {
       const row: Record<string, unknown> = {
         Volunteer: r.name,
-        TotalHours: r.totalPoints,
+        AssignedHours: r.totalPoints,
+        PreAssignedHours: r.preAssignedPoints,
+        TotalHours: r.totalCommitment,
         NumShifts: r.shifts.length
       };
       r.shifts.forEach((sId, i) => {
@@ -528,7 +553,9 @@ export function Results() {
       const ranked = vol ? hasSubmittedPreferences(vol) : true;
       return {
         Volunteer: a.volunteer,
-        TotalHours: a.totalPoints,
+        AssignedHours: a.totalPoints,
+        PreAssignedHours: a.preAssignedPoints,
+        TotalHours: a.totalCommitment,
         NumShifts: a.numShifts,
         Satisfaction: ranked ? volMetrics?.satisfaction ?? 0 : 'n/a (no preferences submitted)',
         'Avg/Shift': ranked ? volMetrics?.avgSatisfaction.toFixed(2) ?? '-' : 'n/a',
@@ -974,6 +1001,32 @@ export function Results() {
                   <div className="text-sm text-gray-500 dark:text-gray-400">Max Hours</div>
                 </div>
               </div>
+              {hasPreAssigned && (
+                <div className="pt-3 mb-3 border-t border-gray-100 dark:border-gray-700">
+                  <p className="text-xs text-gray-500 dark:text-gray-400 mb-2">
+                    Above is what this run assigned. Including hours people had already worked,
+                    their <strong>total commitment</strong> runs:
+                  </p>
+                  <div className="grid grid-cols-3 gap-4">
+                    <div className="text-center">
+                      <div className="text-xl font-bold text-gray-700 dark:text-gray-300">{metrics.minCommitment}</div>
+                      <div className="text-xs text-gray-500 dark:text-gray-400">Min Total</div>
+                    </div>
+                    <div className="text-center">
+                      <div className="text-xl font-bold text-blue-600 dark:text-blue-400">{metrics.avgCommitment.toFixed(1)}</div>
+                      <div className="text-xs text-gray-500 dark:text-gray-400">Avg Total</div>
+                    </div>
+                    <div className="text-center">
+                      <div className="text-xl font-bold text-gray-700 dark:text-gray-300">{metrics.maxCommitment}</div>
+                      <div className="text-xs text-gray-500 dark:text-gray-400">Max Total</div>
+                    </div>
+                  </div>
+                  <p className="text-xs text-gray-500 dark:text-gray-400 mt-2">
+                    Total commitment is what the workload fairness rule bounds - the spread here is
+                    the one that should be even, not the assigned hours above.
+                  </p>
+                </div>
+              )}
               <div className="pt-3 border-t border-gray-100 dark:border-gray-700">
                 <div className="flex justify-between items-center">
                   <span className="text-sm text-gray-600 dark:text-gray-400">Volunteers meeting minimum target:</span>
@@ -1162,7 +1215,12 @@ export function Results() {
                   <thead>
                     <tr className="border-b border-orange-200 dark:border-orange-700">
                       <th className="px-3 py-2 text-left text-orange-800 dark:text-orange-200">Volunteer</th>
-                      <th className="px-3 py-2 text-center text-orange-800 dark:text-orange-200">Hours</th>
+                      <th className="px-3 py-2 text-center text-orange-800 dark:text-orange-200">
+                        {hasPreAssigned ? 'Assigned' : 'Hours'}
+                      </th>
+                      {hasPreAssigned && (
+                        <th className="px-3 py-2 text-center text-orange-800 dark:text-orange-200">Total</th>
+                      )}
                       <th className="px-3 py-2 text-center text-orange-800 dark:text-orange-200">Shifts</th>
                       <th className="px-3 py-2 text-left text-orange-800 dark:text-orange-200">Issue</th>
                     </tr>
@@ -1176,6 +1234,11 @@ export function Results() {
                           {w.belowMinPoints && <span className="text-xs ml-1">(min: {w.expectedMinPoints})</span>}
                           {w.aboveMaxPoints && <span className="text-xs ml-1">(max: {w.expectedMaxPoints})</span>}
                         </td>
+                        {hasPreAssigned && (
+                          <td className="px-3 py-2 text-center font-medium text-orange-900 dark:text-orange-100">
+                            {w.totalCommitment}
+                          </td>
+                        )}
                         <td className={`px-3 py-2 text-center ${w.aboveMaxShifts ? 'text-red-600 dark:text-red-400 font-bold' : 'text-orange-700 dark:text-orange-300'}`}>
                           {w.numShifts}
                           {w.aboveMaxShifts && <span className="text-xs ml-1">(max: {w.expectedMaxShifts})</span>}
@@ -1244,7 +1307,13 @@ export function Results() {
             <thead className="bg-gray-50 dark:bg-gray-700">
               <tr>
                 <th className="px-3 py-2 text-left border-b border-gray-200 dark:border-gray-600 text-gray-700 dark:text-gray-300">Volunteer</th>
-                <th className="px-3 py-2 text-center border-b border-gray-200 dark:border-gray-600 text-gray-700 dark:text-gray-300">Total Hours</th>
+                {hasPreAssigned && (
+                  <>
+                    <th className="px-3 py-2 text-center border-b border-gray-200 dark:border-gray-600 text-gray-700 dark:text-gray-300" title="Hours from shifts assigned in this run">Assigned Hours</th>
+                    <th className="px-3 py-2 text-center border-b border-gray-200 dark:border-gray-600 text-gray-700 dark:text-gray-300" title="Hours already worked outside this tool">Pre-Assigned</th>
+                  </>
+                )}
+                <th className="px-3 py-2 text-center border-b border-gray-200 dark:border-gray-600 text-gray-700 dark:text-gray-300" title="Assigned plus pre-assigned - their whole commitment">Total Hours</th>
                 <th className="px-3 py-2 text-center border-b border-gray-200 dark:border-gray-600 text-gray-700 dark:text-gray-300"># Shifts</th>
                 <th className="px-3 py-2 text-center border-b border-gray-200 dark:border-gray-600 text-gray-700 dark:text-gray-300">Rank Hits (1-5)</th>
                 <th className="px-3 py-2 text-left border-b border-gray-200 dark:border-gray-600 text-gray-700 dark:text-gray-300">Assigned Shifts</th>
@@ -1262,12 +1331,28 @@ export function Results() {
                     )}
                     {r.name}
                   </td>
-                  <td className={`px-3 py-2 border-b border-gray-200 dark:border-gray-700 text-center ${warning?.belowMinPoints || warning?.aboveMaxPoints ? 'text-red-600 dark:text-red-400 font-bold' : 'text-gray-700 dark:text-gray-300'}`}>
-                    {r.totalPoints}
-                    {warning?.belowMinPoints && (
+                  {hasPreAssigned && (
+                    <>
+                      <td className={`px-3 py-2 border-b border-gray-200 dark:border-gray-700 text-center ${warning?.belowMinPoints || warning?.aboveMaxPoints ? 'text-red-600 dark:text-red-400 font-bold' : 'text-gray-700 dark:text-gray-300'}`}>
+                        {r.totalPoints}
+                        {warning?.belowMinPoints && (
+                          <span className="text-xs text-red-500 dark:text-red-400 ml-1">(min: {warning.expectedMinPoints})</span>
+                        )}
+                        {warning?.aboveMaxPoints && (
+                          <span className="text-xs text-red-500 dark:text-red-400 ml-1">(max: {warning.expectedMaxPoints})</span>
+                        )}
+                      </td>
+                      <td className="px-3 py-2 border-b border-gray-200 dark:border-gray-700 text-center text-gray-500 dark:text-gray-400">
+                        {r.preAssignedPoints > 0 ? `+${r.preAssignedPoints}` : '-'}
+                      </td>
+                    </>
+                  )}
+                  <td className={`px-3 py-2 border-b border-gray-200 dark:border-gray-700 text-center font-medium ${!hasPreAssigned && (warning?.belowMinPoints || warning?.aboveMaxPoints) ? 'text-red-600 dark:text-red-400 font-bold' : 'text-gray-800 dark:text-gray-200'}`}>
+                    {r.totalCommitment}
+                    {!hasPreAssigned && warning?.belowMinPoints && (
                       <span className="text-xs text-red-500 dark:text-red-400 ml-1">(min: {warning.expectedMinPoints})</span>
                     )}
-                    {warning?.aboveMaxPoints && (
+                    {!hasPreAssigned && warning?.aboveMaxPoints && (
                       <span className="text-xs text-red-500 dark:text-red-400 ml-1">(max: {warning.expectedMaxPoints})</span>
                     )}
                   </td>
@@ -1302,7 +1387,13 @@ export function Results() {
             <thead className="bg-gray-50 dark:bg-gray-700">
               <tr>
                 <th className="px-3 py-2 text-left border-b border-gray-200 dark:border-gray-600 text-gray-700 dark:text-gray-300">Volunteer</th>
-                <th className="px-3 py-2 text-center border-b border-gray-200 dark:border-gray-600 text-gray-700 dark:text-gray-300">Hours</th>
+                {hasPreAssigned && (
+                  <>
+                    <th className="px-3 py-2 text-center border-b border-gray-200 dark:border-gray-600 text-gray-700 dark:text-gray-300" title="Hours from shifts assigned in this run">Assigned</th>
+                    <th className="px-3 py-2 text-center border-b border-gray-200 dark:border-gray-600 text-gray-700 dark:text-gray-300" title="Hours already worked outside this tool">Pre-Assigned</th>
+                  </>
+                )}
+                <th className="px-3 py-2 text-center border-b border-gray-200 dark:border-gray-600 text-gray-700 dark:text-gray-300" title="Assigned plus pre-assigned - their whole commitment">Total Hours</th>
                 <th className="px-3 py-2 text-center border-b border-gray-200 dark:border-gray-600 text-gray-700 dark:text-gray-300"># Shifts</th>
                 <th className="px-3 py-2 text-center border-b border-gray-200 dark:border-gray-600 bg-indigo-50 dark:bg-indigo-900/30 border-l border-indigo-200 dark:border-indigo-700 text-gray-700 dark:text-gray-300" title="Total satisfaction score">Satisfaction</th>
                 <th className="px-3 py-2 text-center border-b border-gray-200 dark:border-gray-600 bg-indigo-50 dark:bg-indigo-900/30 text-gray-700 dark:text-gray-300" title="Average satisfaction per shift">Avg/Shift</th>
@@ -1334,8 +1425,18 @@ export function Results() {
                     )}
                     {a.volunteer}
                   </td>
-                  <td className={`px-3 py-2 border-b border-gray-200 dark:border-gray-700 text-center ${warning?.belowMinPoints || warning?.aboveMaxPoints ? 'text-red-600 dark:text-red-400 font-bold' : 'text-gray-700 dark:text-gray-300'}`}>
-                    {a.totalPoints}
+                  {hasPreAssigned && (
+                    <>
+                      <td className={`px-3 py-2 border-b border-gray-200 dark:border-gray-700 text-center ${warning?.belowMinPoints || warning?.aboveMaxPoints ? 'text-red-600 dark:text-red-400 font-bold' : 'text-gray-700 dark:text-gray-300'}`}>
+                        {a.totalPoints}
+                      </td>
+                      <td className="px-3 py-2 border-b border-gray-200 dark:border-gray-700 text-center text-gray-500 dark:text-gray-400">
+                        {a.preAssignedPoints > 0 ? `+${a.preAssignedPoints}` : '-'}
+                      </td>
+                    </>
+                  )}
+                  <td className={`px-3 py-2 border-b border-gray-200 dark:border-gray-700 text-center font-medium ${!hasPreAssigned && (warning?.belowMinPoints || warning?.aboveMaxPoints) ? 'text-red-600 dark:text-red-400 font-bold' : 'text-gray-800 dark:text-gray-200'}`}>
+                    {a.totalCommitment}
                   </td>
                   <td className={`px-3 py-2 border-b border-gray-200 dark:border-gray-700 text-center ${warning?.aboveMaxShifts ? 'text-red-600 dark:text-red-400 font-bold' : 'text-gray-700 dark:text-gray-300'}`}>
                     {a.numShifts}

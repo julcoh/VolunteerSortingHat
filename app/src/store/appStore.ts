@@ -247,6 +247,8 @@ export const useAppStore = create<AppState>((set, get) => ({
         name: v.name,
         shifts: assignedShifts,
         totalPoints,
+        preAssignedPoints: v.preAssignedPoints,
+        totalCommitment: totalPoints + v.preAssignedPoints,
         rankHits
       };
     });
@@ -283,6 +285,8 @@ export const useAppStore = create<AppState>((set, get) => ({
       return {
         volunteer: v.name,
         totalPoints,
+        preAssignedPoints: v.preAssignedPoints,
+        totalCommitment: totalPoints + v.preAssignedPoints,
         numShifts: assignedShifts.length,
         rankHits,
         assignedShifts

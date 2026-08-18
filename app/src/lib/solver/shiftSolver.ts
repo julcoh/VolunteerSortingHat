@@ -1,6 +1,10 @@
 import type { Shift, Volunteer, Settings, SolverResult, Assignment } from '../../types';
 import { classifyStatus, columnValue, type HighsLike } from './highsTypes';
-import { getFullCampBlocks, hasSubmittedPreferences, summarizeFullCampBlocks } from '../dataModel';
+import {
+  bindingFullCampBlocks,
+  hasSubmittedPreferences,
+  undersizedFullCampBlocks
+} from '../dataModel';
 
 /**
  * Total wall-clock budget for a solve, in seconds.
@@ -192,10 +196,14 @@ export async function solveShiftAssignment(input: SolverInput): Promise<SolverRe
    * staffed, so if a block holds more slots than the camp holds people, an
    * exactly-one rule would make the whole schedule arithmetically impossible;
    * at-least-one still guarantees nobody sits the block out, and lets the
-   * spare slots go to whoever they suit best. The Review page flags a block
-   * whose size does not match the camp so the mismatch is visible.
+   * spare slots go to whoever they suit best.
+   *
+   * Only blocks with room for the whole camp bind. One holding fewer slots
+   * than there are people cannot give everyone a shift however it is solved,
+   * so it obliges nobody and its shifts fill by preference like any other.
    */
-  const fullCampBlocks = [...getFullCampBlocks(shifts).values()];
+  const fullCampBlocks = bindingFullCampBlocks(shifts, volunteers.length).map(b => b.shifts);
+  const looseBlocks = undersizedFullCampBlocks(shifts, volunteers.length);
 
   /**
    * People who never submitted preferences. They are excluded from every
@@ -246,6 +254,12 @@ export async function solveShiftAssignment(input: SolverInput): Promise<SolverRe
   if (fullCampBlocks.length > 0) {
     log(
       `${fullCampBlocks.length} full-camp block(s): everyone takes a shift from each`,
+      1, 'Analyzing Data', 16
+    );
+  }
+  if (looseBlocks.length > 0) {
+    log(
+      `${looseBlocks.length} block(s) hold fewer slots than volunteers - filling those by preference`,
       1, 'Analyzing Data', 16
     );
   }
@@ -916,22 +930,10 @@ export async function solveShiftAssignment(input: SolverInput): Promise<SolverRe
       }
     }
 
-    // 5. Full-camp blocks
-    const blockSummaries = summarizeFullCampBlocks(shifts);
+    // 5. Full-camp blocks. Only blocks big enough to hold the camp bind, so
+    // only those can be the reason a schedule cannot be built.
+    const blockSummaries = bindingFullCampBlocks(shifts, volunteers.length);
     if (blockSummaries.length > 0) {
-      const tooSmall = blockSummaries.filter(b => b.capacity < volunteers.length);
-      if (tooSmall.length > 0) {
-        issues.push({
-          type: 'block_too_small',
-          description:
-            `Every volunteer must take a shift from each full-camp block, but ` +
-            tooSmall
-              .map(b => `"${b.name}" only has ${b.capacity} slot(s) for ${volunteers.length} volunteers`)
-              .join('; ') + '.',
-          suggestion: 'Raise the capacity of the shifts in that block, or add more shifts to it.'
-        });
-      }
-
       // Pre-assigned hours shrink someone's whole band, so measure the block
       // floor against the tightest personal ceiling rather than the nominal one.
       const mandatoryHours = blockSummaries.reduce((sum, b) => sum + b.minHours, 0);
@@ -985,7 +987,11 @@ export async function solveShiftAssignment(input: SolverInput): Promise<SolverRe
       let volunteersWithNoEligibleShifts = 0;
       let volunteersWithFewOptions = 0;
 
-      for (const vol of volunteers) {
+      // People who submitted no preferences are outside the guarantee - the
+      // model never applies it to them. Counting them here would blame the
+      // guarantee for a failure it had nothing to do with, and advise
+      // lowering it to no effect.
+      for (const vol of volunteers.filter(hasSubmittedPreferences)) {
         const eligibleShifts = [...vol.preferences.entries()]
           .filter(([, rank]) => rank <= settings.guaranteeLevel)
           .map(([sId]) => sId);

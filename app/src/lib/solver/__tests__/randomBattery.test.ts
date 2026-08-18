@@ -3,7 +3,7 @@ import { solveShiftAssignment, shiftsOverlap } from '../shiftSolver';
 import { loadHighs } from '../loadHighs.node';
 import { makeSettings } from '../testFixtures';
 import { detectOptimalSettings } from '../feasibilityChecker';
-import { getFullCampBlocks, hasSubmittedPreferences } from '../../dataModel';
+import { bindingFullCampBlocks, hasSubmittedPreferences } from '../../dataModel';
 import type { HighsLike } from '../highsTypes';
 import type { Shift, Volunteer, SolverResult, Settings } from '../../../types';
 
@@ -183,12 +183,13 @@ function checkInvariants(
       }
     }
 
-    // 3. One shift from every block.
-    for (const [blockName, blockShifts] of getFullCampBlocks(shifts)) {
-      const ids = new Set(blockShifts.map(s => s.id));
+    // 3. One shift from every block big enough to hold the camp. Smaller
+    // blocks oblige nobody.
+    for (const block of bindingFullCampBlocks(shifts, volunteers.length)) {
+      const ids = new Set(block.shifts.map(s => s.id));
       expect(
         assigned.some(id => ids.has(id)),
-        `${vol.name} missing block ${blockName}`
+        `${vol.name} missing block ${block.name}`
       ).toBe(true);
     }
 

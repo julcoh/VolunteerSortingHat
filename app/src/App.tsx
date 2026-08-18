@@ -1,5 +1,6 @@
 import { useAppStore } from './store/appStore';
 import { FileUpload } from './components/FileUpload';
+import { ConvertSignups } from './components/ConvertSignups';
 import { DataReview } from './components/DataReview';
 import { SolvingProgress } from './components/SolvingProgress';
 import { Results } from './components/Results';
@@ -55,8 +56,8 @@ function App() {
             <StepIndicator
               number={1}
               label="Upload"
-              active={step === 'upload'}
-              complete={step !== 'upload'}
+              active={step === 'upload' || step === 'convert'}
+              complete={step !== 'upload' && step !== 'convert'}
             />
             <StepDivider />
             <StepIndicator
@@ -86,6 +87,7 @@ function App() {
       {/* Main Content */}
       <main className="py-8">
         {step === 'upload' && <FileUpload />}
+        {step === 'convert' && <ConvertSignups />}
         {step === 'review' && <DataReview />}
         {step === 'solving' && <SolvingProgress />}
         {step === 'results' && <Results />}

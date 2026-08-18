@@ -1,5 +1,5 @@
 import type { Shift, Volunteer, Settings } from '../../types';
-import { summarizeFullCampBlocks, volunteersWithPreferences } from '../dataModel';
+import { bindingFullCampBlocks, volunteersWithPreferences } from '../dataModel';
 
 /**
  * Bipartite matching to check if every volunteer can get at least one
@@ -207,7 +207,7 @@ export function detectOptimalSettings(
     };
   }
 
-  const fullCampBlocks = summarizeFullCampBlocks(shifts);
+  const fullCampBlocks = bindingFullCampBlocks(shifts, volunteers.length);
 
   // Calculate total available points
   const totalAvailablePoints = shifts.reduce((sum, s) => sum + s.points * s.capacity, 0);
@@ -342,7 +342,9 @@ export function checkSettingsFeasibility(
 
   // Full-camp blocks commit everyone to one shift from each before any
   // preference is considered, so they set a floor on both hours and shifts.
-  const blocks = summarizeFullCampBlocks(shifts);
+  // Only blocks with room for the whole camp bind - a smaller one obliges
+  // nobody and simply fills by preference, so it constrains nothing.
+  const blocks = bindingFullCampBlocks(shifts, volunteers.length);
   if (blocks.length > 0) {
     if (blocks.length > maxShifts) {
       return {
@@ -368,15 +370,6 @@ export function checkSettingsFeasibility(
       return {
         feasible: false,
         reason: `The full-camp blocks commit everyone to at least ${mandatoryHours.toFixed(1)} hours, but these settings cap someone at ${tightest.ceiling.toFixed(1)}.${whose} Raise the maximum by at least ${(mandatoryHours - tightest.ceiling).toFixed(1)}.`
-      };
-    }
-
-    const undersized = blocks.filter(b => b.capacity < volunteers.length);
-    if (undersized.length > 0) {
-      const b = undersized[0];
-      return {
-        feasible: false,
-        reason: `Full-camp block "${b.name}" has only ${b.capacity} slot(s) but every one of the ${volunteers.length} volunteers must take a shift from it.`
       };
     }
   }

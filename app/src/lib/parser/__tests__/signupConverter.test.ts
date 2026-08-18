@@ -1,0 +1,244 @@
+import { describe, it, expect } from 'vitest';
+import * as XLSX from 'xlsx';
+import { convertSignups, normalizeLabel } from '../signupConverter';
+import { parseExcelFile } from '../excelParser';
+
+/**
+ * The converter's whole job is turning form labels back into shift ids. The
+ * failure that matters is a label that quietly fails to match: the volunteer
+ * loses a preference and nothing says so. These pin both the matching and the
+ * reporting, and check the output is readable by the app's own parser -
+ * which is the only definition of "correct" that counts.
+ */
+
+const SHIFT_HEADER = 'ShiftID,Date,Role,StartTime,EndTime,Capacity,Hours,Jotform Label';
+
+function shiftsCsv(rows: string[]): ArrayBuffer {
+  return new TextEncoder().encode([SHIFT_HEADER, ...rows].join('\n')).buffer as ArrayBuffer;
+}
+
+function signupCsv(body: string): ArrayBuffer {
+  return new TextEncoder().encode(body).buffer as ArrayBuffer;
+}
+
+const THREE_SHIFTS = shiftsCsv([
+  '001,2026-09-01,Kitchen,8:00 AM,11:00 AM,2,3,"Tuesday: Kitchen"',
+  '002,2026-09-02,Bar,5:00 PM,8:00 PM,2,3,"Wednesday: Bar"',
+  '003,2026-09-03,Trash,8:00 AM,10:00 AM,2,2,"Thursday: Trash"'
+]);
+
+describe('normalizeLabel', () => {
+  it('ignores the things a form and a spreadsheet disagree about', () => {
+    expect(normalizeLabel('  Tuesday:  Kitchen ')).toBe(normalizeLabel('Tuesday: Kitchen'));
+    expect(normalizeLabel('TUESDAY: KITCHEN')).toBe(normalizeLabel('Tuesday: Kitchen'));
+    expect(normalizeLabel('Ice Run – Set-Up')).toBe(normalizeLabel('Ice Run - Set-Up'));
+    expect(normalizeLabel('Nobby’s Shift')).toBe(normalizeLabel("Nobby's Shift"));
+  });
+
+  it('keeps genuinely different labels apart', () => {
+    expect(normalizeLabel('Tuesday: Kitchen')).not.toBe(normalizeLabel('Tuesday: Kitchens'));
+  });
+});
+
+describe('convertSignups', () => {
+  it('turns ranked labels into a Prefs tab the app can read back', () => {
+    const result = convertSignups(THREE_SHIFTS, true, signupCsv(
+      'Submission Date,Name,#1 Shift Preference,#2 Shift Preference\n' +
+      '2026-08-18,Ana,"Wednesday: Bar","Tuesday: Kitchen"\n' +
+      '2026-08-18,Ben,"Thursday: Trash",\n'
+    ));
+
+    expect(result.errors).toEqual([]);
+    expect(result.unmatched).toEqual([]);
+    expect(result.matchedCount).toBe(3);
+    expect(result.volunteers).toEqual(['Ana', 'Ben']);
+
+    const reparsed = parseExcelFile(result.workbook);
+    expect(reparsed.errors).toEqual([]);
+    expect(reparsed.shifts.map(s => s.id)).toEqual(['1', '2', '3']);
+
+    const ana = reparsed.volunteers.find(v => v.name === 'Ana')!;
+    expect(ana.preferences.get('2')).toBe(1);
+    expect(ana.preferences.get('1')).toBe(2);
+    const ben = reparsed.volunteers.find(v => v.name === 'Ben')!;
+    expect(ben.preferences.get('3')).toBe(1);
+    expect(ben.preferences.size).toBe(1);
+  });
+
+  it('reads the rank from the column heading, not the column order', () => {
+    const result = convertSignups(THREE_SHIFTS, true, signupCsv(
+      'Name,#3 Shift Preference,#1 Shift Preference\n' +
+      'Ana,"Tuesday: Kitchen","Wednesday: Bar"\n'
+    ));
+
+    const ana = parseExcelFile(result.workbook).volunteers[0];
+    expect(ana.preferences.get('1')).toBe(3);
+    expect(ana.preferences.get('2')).toBe(1);
+  });
+
+  it('reports every choice that matched no shift instead of dropping it', () => {
+    const result = convertSignups(THREE_SHIFTS, true, signupCsv(
+      'Name,#1 Shift Preference,#2 Shift Preference\n' +
+      'Ana,"Tuesday: Kitchen","Friday: Nonexistent Shift"\n'
+    ));
+
+    expect(result.matchedCount).toBe(1);
+    expect(result.unmatched).toEqual([
+      { volunteer: 'Ana', rank: 2, label: 'Friday: Nonexistent Shift' }
+    ]);
+  });
+
+  it('matches despite whitespace, case and curly punctuation differences', () => {
+    const shifts = shiftsCsv(['001,2026-09-01,Ice,8:00 AM,11:00 AM,2,3,"Tuesday: Ice Run - Set-Up"']);
+    const result = convertSignups(shifts, true, signupCsv(
+      'Name,#1 Shift Preference\n' +
+      'Ana,"tuesday:  Ice Run – Set-Up "\n'
+    ));
+
+    expect(result.unmatched).toEqual([]);
+    expect(result.matchedCount).toBe(1);
+  });
+
+  it('keeps a volunteer whose form was blank, with no preferences', () => {
+    const result = convertSignups(THREE_SHIFTS, true, signupCsv(
+      'Name,#1 Shift Preference\n' +
+      'Ana,"Tuesday: Kitchen"\n' +
+      'Ben,\n'
+    ));
+
+    expect(result.volunteersWithoutPreferences).toEqual(['Ben']);
+    expect(result.warnings.join(' ')).toMatch(/Ben/);
+
+    const reparsed = parseExcelFile(result.workbook);
+    expect(reparsed.volunteers.map(v => v.name)).toEqual(['Ana', 'Ben']);
+    expect(reparsed.volunteers.find(v => v.name === 'Ben')!.preferences.size).toBe(0);
+  });
+
+  it('uses the later submission when someone fills the form twice', () => {
+    const result = convertSignups(THREE_SHIFTS, true, signupCsv(
+      'Name,#1 Shift Preference\n' +
+      'Ana,"Tuesday: Kitchen"\n' +
+      'Ana,"Wednesday: Bar"\n'
+    ));
+
+    expect(result.volunteers).toEqual(['Ana']);
+    expect(result.warnings.join(' ')).toMatch(/more than once/);
+    const ana = parseExcelFile(result.workbook).volunteers[0];
+    expect(ana.preferences.get('2')).toBe(1);
+    expect(ana.preferences.has('1')).toBe(false);
+  });
+
+  it('keeps the better rank when someone picks one shift twice', () => {
+    const result = convertSignups(THREE_SHIFTS, true, signupCsv(
+      'Name,#1 Shift Preference,#2 Shift Preference\n' +
+      'Ana,"Tuesday: Kitchen","Tuesday: Kitchen"\n'
+    ));
+
+    const ana = parseExcelFile(result.workbook).volunteers[0];
+    expect(ana.preferences.get('1')).toBe(1);
+  });
+
+  it('passes the Shifts tab through untouched, including the Block column', () => {
+    const shifts = new TextEncoder().encode([
+      'ShiftID,Date,Role,StartTime,EndTime,Capacity,Hours,Block,Jotform Label',
+      '001,2026-09-01,Kitchen,8:00 AM,11:00 AM,4,3,Camp Cleanup,"Tuesday: Kitchen"'
+    ].join('\n')).buffer as ArrayBuffer;
+
+    const result = convertSignups(shifts, true, signupCsv('Name,#1 Shift Preference\nAna,"Tuesday: Kitchen"\n'));
+
+    const reparsed = parseExcelFile(result.workbook);
+    expect(reparsed.shifts[0].block).toBe('Camp Cleanup');
+    expect(reparsed.shifts[0].capacity).toBe(4);
+    expect(reparsed.shifts[0].points).toBe(3);
+  });
+
+  it('accepts a shifts spreadsheet as well as a shifts CSV', () => {
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet([{
+      ShiftID: '001', Date: '2026-09-01', Role: 'Kitchen', StartTime: '8:00 AM',
+      EndTime: '11:00 AM', Capacity: 2, Hours: 3, 'Jotform Label': 'Tuesday: Kitchen'
+    }]), 'Shifts');
+    const xlsx = XLSX.write(wb, { bookType: 'xlsx', type: 'array' }) as ArrayBuffer;
+
+    const result = convertSignups(xlsx, false, signupCsv('Name,#1 Shift Preference\nAna,"Tuesday: Kitchen"\n'));
+
+    expect(result.errors).toEqual([]);
+    expect(result.matchedCount).toBe(1);
+  });
+
+  it('applies a rank to every shift a single form option covers', () => {
+    // One option on the form, two shift rows behind it. The volunteer meant
+    // either, so both get the rank - matching only the first would quietly
+    // deny them the one that turns out to be feasible.
+    const shifts = shiftsCsv([
+      '001,2026-09-01,Kitchen,8:00 AM,11:00 AM,2,3,"Tuesday: Kitchen"',
+      '002,2026-09-02,Kitchen,8:00 AM,11:00 AM,2,3,"Tuesday: Kitchen"'
+    ]);
+    const result = convertSignups(shifts, true, signupCsv('Name,#1 Shift Preference\nAna,"Tuesday: Kitchen"\n'));
+
+    expect(result.sharedLabels).toEqual(['Tuesday: Kitchen']);
+    expect(result.warnings.join(' ')).toMatch(/cover more than one shift/);
+
+    const ana = parseExcelFile(result.workbook).volunteers[0];
+    expect(ana.preferences.get('1')).toBe(1);
+    expect(ana.preferences.get('2')).toBe(1);
+  });
+
+  it('matches on Date and Role when there is no label column at all', () => {
+    // The common case: the form's options were written from the shift list,
+    // so "<Date>: <Role>" is exactly what people saw.
+    const shifts = new TextEncoder().encode([
+      'ShiftID,Date,Role,StartTime,EndTime,Capacity,Hours',
+      '001,"Sunday, Aug 30","Trash, Compost",2:00 PM,3:00 PM,1,2',
+      '002,"Monday, August 31","Dinner Prep, Food Run",5:00 PM,7:00 PM,2,2'
+    ].join('\n')).buffer as ArrayBuffer;
+
+    const result = convertSignups(shifts, true, signupCsv(
+      'Name,#1 Shift Preference,#2 Shift Preference\n' +
+      'Ana,"Monday, August 31: Dinner Prep, Food Run","Sunday, Aug 30: Trash, Compost"\n'
+    ));
+
+    expect(result.errors).toEqual([]);
+    expect(result.unmatched).toEqual([]);
+    expect(result.strategiesUsed).toEqual(['date-and-role']);
+
+    const ana = parseExcelFile(result.workbook).volunteers[0];
+    expect(ana.preferences.get('2')).toBe(1);
+    expect(ana.preferences.get('1')).toBe(2);
+  });
+
+  it('prefers an explicit label but still accepts Date and Role', () => {
+    const shifts = shiftsCsv([
+      '001,2026-09-01,Kitchen,8:00 AM,11:00 AM,2,3,"Tuesday Brunch Crew"',
+      '002,2026-09-02,Bar,5:00 PM,8:00 PM,2,3,'
+    ]);
+    const result = convertSignups(shifts, true, signupCsv(
+      'Name,#1 Shift Preference,#2 Shift Preference\n' +
+      'Ana,"Tuesday Brunch Crew","2026-09-02: Bar"\n'
+    ));
+
+    expect(result.unmatched).toEqual([]);
+    expect([...result.strategiesUsed].sort()).toEqual(['date-and-role', 'label-column']);
+  });
+
+  it('names shifts with nothing at all to match on', () => {
+    const shifts = new TextEncoder().encode([
+      'ShiftID,Date,Role,StartTime,EndTime,Capacity,Hours,Jotform Label',
+      '001,2026-09-01,Kitchen,8:00 AM,11:00 AM,2,3,"Tuesday: Kitchen"',
+      '002,,,5:00 PM,8:00 PM,2,3,'
+    ].join('\n')).buffer as ArrayBuffer;
+
+    const result = convertSignups(shifts, true, signupCsv('Name,#1 Shift Preference\nAna,"Tuesday: Kitchen"\n'));
+
+    expect(result.shiftsWithoutLabels).toEqual(['2']);
+    expect(result.warnings.join(' ')).toMatch(/neither a form label nor a Date and Role/);
+  });
+
+  it('explains a signup file with no name column', () => {
+    const result = convertSignups(THREE_SHIFTS, true, signupCsv(
+      'Who,#1 Shift Preference\nAna,"Tuesday: Kitchen"\n'
+    ));
+
+    expect(result.errors.join(' ')).toMatch(/needs a "Name" column/);
+  });
+});

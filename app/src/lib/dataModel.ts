@@ -70,14 +70,35 @@ export function summarizeFullCampBlocks(shifts: Shift[]): BlockSummary[] {
 }
 
 /**
+ * Blocks that actually oblige everyone to take part.
+ *
+ * A block only binds if it has room for the whole camp. When it holds fewer
+ * slots than there are people, "everyone takes one" is arithmetically
+ * impossible - so rather than refusing to schedule, the block stops obliging
+ * anyone and its shifts are filled by preference like ordinary shifts. Whoever
+ * gets one, gets one.
+ *
+ * This is the difference between a camp-wide rota and a job that simply has
+ * fewer seats than bodies, and only the data can tell them apart.
+ */
+export function bindingFullCampBlocks(shifts: Shift[], volunteerCount: number): BlockSummary[] {
+  return summarizeFullCampBlocks(shifts).filter(b => b.capacity >= volunteerCount);
+}
+
+/** Blocks named in the sheet that cannot hold the whole camp, so bind nobody. */
+export function undersizedFullCampBlocks(shifts: Shift[], volunteerCount: number): BlockSummary[] {
+  return summarizeFullCampBlocks(shifts).filter(b => b.capacity < volunteerCount);
+}
+
+/**
  * Hours every volunteer is committed to before any choice is made.
  *
- * Each block obliges everybody to take at least one of its shifts, so the
- * cheapest shift in each block is a floor on everyone's workload. If that
- * total exceeds the maximum hours a person may be given, no schedule can
- * exist - worth saying plainly rather than letting the solver report a bare
- * "infeasible".
+ * Each binding block obliges everybody to take at least one of its shifts, so
+ * the cheapest shift in each is a floor on everyone's workload. If that total
+ * exceeds the maximum hours a person may be given, no schedule can exist -
+ * worth saying plainly rather than letting the solver report a bare
+ * "infeasible". Undersized blocks oblige nobody and so add nothing.
  */
-export function mandatoryBlockHours(shifts: Shift[]): number {
-  return summarizeFullCampBlocks(shifts).reduce((sum, b) => sum + b.minHours, 0);
+export function mandatoryBlockHours(shifts: Shift[], volunteerCount: number): number {
+  return bindingFullCampBlocks(shifts, volunteerCount).reduce((sum, b) => sum + b.minHours, 0);
 }

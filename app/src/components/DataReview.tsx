@@ -2,7 +2,7 @@ import { useState, useMemo } from 'react';
 import { useAppStore } from '../store/appStore';
 import { runSolver, SolveCancelled } from '../lib/solver/solverClient';
 import { checkSettingsFeasibility } from '../lib/solver/feasibilityChecker';
-import { summarizeFullCampBlocks } from '../lib/dataModel';
+import { summarizeFullCampBlocks, mandatoryBlockHours } from '../lib/dataModel';
 
 interface ValidationIssue {
   type: 'error' | 'warning';
@@ -43,9 +43,12 @@ export function DataReview() {
     ? (prefsCount / volunteersWhoRanked.length).toFixed(1)
     : '0';
 
-  // Full-camp blocks: groups of shifts everyone must take one of.
+  // Full-camp blocks: groups of shifts everyone must take one of. A block
+  // with fewer slots than volunteers cannot oblige everyone, so it binds
+  // nobody and simply fills by preference.
   const fullCampBlocks = useMemo(() => summarizeFullCampBlocks(shifts), [shifts]);
-  const mandatoryBlockHours = fullCampBlocks.reduce((sum, b) => sum + b.minHours, 0);
+  const bindingBlockCount = fullCampBlocks.filter(b => b.capacity >= volunteers.length).length;
+  const blockHoursFloor = mandatoryBlockHours(shifts, volunteers.length);
 
   // Comprehensive input validation (#008)
   const validationIssues = useMemo((): ValidationIssue[] => {
@@ -190,10 +193,10 @@ export function DataReview() {
       const undersized = blocks.filter(b => b.capacity < volunteers.length);
       if (undersized.length > 0) {
         issues.push({
-          type: 'error',
-          category: 'Full-Camp Block Too Small',
-          message: `${undersized.length} full-camp block(s) have fewer slots than there are volunteers (${volunteers.length})`,
-          details: undersized.map(b => `"${b.name}": ${b.capacity} slot(s) across ${b.shifts.length} shift(s)`)
+          type: 'warning',
+          category: 'Full-Camp Block Smaller Than the Camp',
+          message: `${undersized.length} full-camp block(s) have fewer slots than volunteers (${volunteers.length}), so not everyone can get one - these fill by preference instead, like ordinary shifts`,
+          details: undersized.map(b => `"${b.name}": ${b.capacity} slot(s) for ${volunteers.length} volunteers`)
         });
       }
 
@@ -209,7 +212,8 @@ export function DataReview() {
 
       // Pre-assigned hours lower someone's whole band, so the person with the
       // most of them has the least room left for the shifts blocks force.
-      const mandatoryHours = blocks.reduce((sum, b) => sum + b.minHours, 0);
+      const bindingBlocks = blocks.filter(b => b.capacity >= volunteers.length);
+      const mandatoryHours = bindingBlocks.reduce((sum, b) => sum + b.minHours, 0);
       const tightest = volunteers.reduce((lowest, v) => {
         const ceiling = Math.max(0, settings.minPoints - v.preAssignedPoints) + settings.maxOver;
         return ceiling < lowest.ceiling ? { name: v.name, ceiling } : lowest;
@@ -219,16 +223,16 @@ export function DataReview() {
           type: 'error',
           category: 'Full-Camp Blocks Exceed Hours Limit',
           message: `The full-camp blocks commit everyone to at least ${mandatoryHours.toFixed(1)} hours, but the settings cap ${tightest.name} at ${tightest.ceiling.toFixed(1)}`,
-          details: blocks.map(b => `"${b.name}": cheapest shift is ${b.minHours} hour(s)`)
+          details: bindingBlocks.map(b => `"${b.name}": cheapest shift is ${b.minHours} hour(s)`)
         });
       }
 
-      if (blocks.length > settings.maxShifts) {
+      if (bindingBlocks.length > settings.maxShifts) {
         issues.push({
           type: 'error',
           category: 'Full-Camp Blocks Exceed Shift Limit',
-          message: `${blocks.length} full-camp blocks means everyone needs at least ${blocks.length} shifts, but the maximum is ${settings.maxShifts}`,
-          details: [`Raise "Maximum Shifts per Volunteer" to at least ${blocks.length} in Advanced Settings.`]
+          message: `${bindingBlocks.length} full-camp blocks means everyone needs at least ${bindingBlocks.length} shifts, but the maximum is ${settings.maxShifts}`,
+          details: [`Raise "Maximum Shifts per Volunteer" to at least ${bindingBlocks.length} in Advanced Settings.`]
         });
       }
     }
@@ -488,10 +492,20 @@ export function DataReview() {
           <div className="p-5 border-b border-gray-100 dark:border-gray-700">
             <h3 className="text-lg font-semibold text-gray-700 dark:text-gray-200">Full-Camp Blocks</h3>
             <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">
-              Every volunteer takes at least one shift from each of these groups. Together they
-              commit everyone to at least <strong>{mandatoryBlockHours.toFixed(1)} hours</strong> and{' '}
-              <strong>{fullCampBlocks.length} shift{fullCampBlocks.length === 1 ? '' : 's'}</strong> before
-              any preference is considered.
+              {bindingBlockCount > 0 ? (
+                <>
+                  Every volunteer takes at least one shift from each group that has room for the
+                  whole camp. Those commit everyone to at least{' '}
+                  <strong>{blockHoursFloor.toFixed(1)} hours</strong> and{' '}
+                  <strong>{bindingBlockCount} shift{bindingBlockCount === 1 ? '' : 's'}</strong> before
+                  any preference is considered.
+                </>
+              ) : (
+                <>
+                  None of these groups has room for all {volunteers.length} volunteers, so none of
+                  them obliges anyone - their shifts are filled by preference like ordinary shifts.
+                </>
+              )}
             </p>
           </div>
           <div className="overflow-x-auto">
@@ -518,13 +532,13 @@ export function DataReview() {
                       </td>
                       <td className={`px-3 py-2 border-b border-gray-200 dark:border-gray-700 ${
                         spare < 0
-                          ? 'text-red-600 dark:text-red-400'
+                          ? 'text-blue-600 dark:text-blue-400'
                           : spare > 0
                             ? 'text-amber-600 dark:text-amber-400'
                             : 'text-green-600 dark:text-green-400'
                       }`}>
                         {spare < 0
-                          ? `${-spare} too few for ${volunteers.length} volunteers`
+                          ? `Only ${block.capacity} of ${volunteers.length} get one - fills by preference`
                           : spare > 0
                             ? `${spare} spare slot${spare === 1 ? '' : 's'} - some people take two`
                             : `Exactly one each for ${volunteers.length} volunteers`}

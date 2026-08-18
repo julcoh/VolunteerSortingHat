@@ -129,6 +129,28 @@ the spare slots go where they suit best. Block sizing is surfaced on the Review
 page (too small = error, spare slots = warning) rather than left to the solver
 to report as a bare infeasibility.
 
+A block only binds if `capacity >= volunteers.length` (`bindingFullCampBlocks`
+in `dataModel.ts`). A smaller one cannot give everyone a shift under any
+assignment, so rather than reporting the model infeasible it constrains
+nobody and its shifts fill by preference. Only binding blocks contribute to
+`mandatoryBlockHours`, the shift-count floor, and the infeasibility diagnosis.
+
+`lib/parser/signupConverter.ts` builds the two-tab input from a signup form
+export, joining form answers to shifts on an explicit `Jotform Label` column
+and/or a composed `"<Date>: <Role>"` key - form options are usually generated
+from the shift list, so composition alone covers the common case with no extra
+column (verified against the real 2026 sample camp export: 65/65 matched, zero
+label column). Matching is one-to-many: one form option may cover several shift
+rows, and the rank applies to all of them, since the volunteer could not
+distinguish them on the form.
+`normalizeLabel` folds case, repeated/non-breaking whitespace, curly quotes and
+the en/em dash range - the differences that appear between a spreadsheet cell
+and a form option - and nothing else. Unmatched answers are returned in full
+rather than dropped, since a silent miss costs a volunteer a preference with no
+trace. The Shifts sheet is passed through verbatim so Block/Capacity/Hours
+survive; Prefs headers reuse the ShiftID exactly as written so "001" stays
+"001" and normalizes to the same id on re-read.
+
 Block-specific failure modes are caught at the right layer: the parser
 rejects duplicate (normalized) shift ids outright and warns on block names
 that differ only by case; `diagnoseInfeasibility` adds a `block_conflict`

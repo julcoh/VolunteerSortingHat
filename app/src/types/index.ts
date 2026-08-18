@@ -145,4 +145,4 @@ export interface ParsedData {
 }
 
 // App state
-export type AppStep = 'upload' | 'review' | 'solving' | 'results';
+export type AppStep = 'upload' | 'convert' | 'review' | 'solving' | 'results';

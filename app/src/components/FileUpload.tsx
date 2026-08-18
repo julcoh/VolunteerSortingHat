@@ -31,7 +31,7 @@ function CollapsibleSection({ title, defaultOpen = false, children }: {
 export function FileUpload() {
   const [isDragging, setIsDragging] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
-  const { setData, parseErrors } = useAppStore();
+  const { setData, parseErrors, setStep } = useAppStore();
 
   const handleFile = useCallback(async (file: File) => {
     setIsLoading(true);
@@ -153,6 +153,27 @@ export function FileUpload() {
         </div>
       )}
 
+      {/* Signup form converter */}
+      <div className="mt-6 p-4 bg-purple-50 dark:bg-purple-900/30 border border-purple-200 dark:border-purple-800 rounded-lg">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <div>
+            <p className="font-semibold text-purple-900 dark:text-purple-200">
+              Collected preferences with a signup form?
+            </p>
+            <p className="text-sm text-purple-800 dark:text-purple-300 mt-1">
+              Upload your shifts list and the form's CSV export, and this builds the two-tab
+              file for you.
+            </p>
+          </div>
+          <button
+            onClick={() => setStep('convert')}
+            className="flex-shrink-0 px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white font-medium rounded-lg shadow-sm"
+          >
+            Build it for me
+          </button>
+        </div>
+      </div>
+
       {/* Template Download */}
       <div className="mt-6 text-center">
         <a
@@ -213,9 +234,11 @@ export function FileUpload() {
               <strong>Full-camp blocks.</strong> Some jobs everyone has to pitch in on - a cleanup
               rotation, a greeter roster. Name a group of shifts as a block in the Shifts sheet and
               every volunteer is guaranteed at least one shift from it, on top of whatever else
-              they are assigned. You can have as many separate blocks as you like. If a block has
-              more slots than the camp has people, some people take two - the Review page tells you
-              before you run it.
+              they are assigned. You can have as many separate blocks as you like. The Review page
+              tells you how each block fits your camp before you run anything: more slots than
+              people means some take two, and a block with <em>fewer</em> slots than people simply
+              cannot cover everyone, so it stops obliging anyone and fills by preference like
+              ordinary shifts.
             </p>
             <p>
               <strong>If it can't be done:</strong> when there is genuinely no way to staff every
@@ -239,7 +262,8 @@ export function FileUpload() {
               <strong>Full-camp blocks:</strong> put a name in the optional <strong>Block</strong>{' '}
               column to mark a group of shifts everyone must take one of. All the shifts sharing a
               block name form one block, and you can have as many blocks as you need - just give
-              each one a different name.
+              each one a different name. A block needs at least as many slots as you have people
+              for the "everyone takes one" rule to apply.
             </p>
 
             <p className="bg-blue-50 dark:bg-blue-900/30 border border-blue-200 dark:border-blue-800 rounded p-3">
@@ -297,6 +321,15 @@ export function FileUpload() {
             <p className="text-gray-500 dark:text-gray-400 text-xs">
               Tip: Each volunteer typically ranks their top 5 preferred shifts (1 being most preferred).
               Leave cells blank for shifts they have no preference about.
+            </p>
+
+            <p className="bg-purple-50 dark:bg-purple-900/30 border border-purple-200 dark:border-purple-800 rounded p-3">
+              <strong>Using a signup form?</strong> You do not have to build the Prefs sheet by
+              hand. Add a <strong>Jotform Label</strong> column to your Shifts sheet holding the
+              exact wording each shift had on the form, then use{' '}
+              <strong>"Build it for me"</strong> on the upload page with your shifts list and the
+              form's CSV export. It matches the choices to shifts and writes the file for you,
+              naming anything that did not match.
             </p>
 
             <p className="bg-blue-50 dark:bg-blue-900/30 border border-blue-200 dark:border-blue-800 rounded p-3">

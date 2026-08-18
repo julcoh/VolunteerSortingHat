@@ -165,6 +165,30 @@ describe('solveShiftAssignment - volunteers who submitted no preferences', () =>
     }
   }, 60000);
 
+  it('does not blame the guarantee on people who ranked nothing', async () => {
+    // An impossible camp: two volunteers, one of whom submitted nothing, and
+    // far more concurrent capacity than bodies. The diagnosis should point at
+    // the real problem, not tell the user to lower a guarantee that never
+    // applied to the blank form.
+    const shifts = [
+      makeShift('1', '2026-08-01', 8, 12, { capacity: 4 }),
+      makeShift('2', '2026-08-01', 8, 12, { capacity: 4 })
+    ];
+    const volunteers = [makeVolunteer('Ana', { '1': 1 }), makeVolunteer('Dev', {})];
+
+    const result = await solveShiftAssignment({
+      shifts,
+      volunteers,
+      settings: makeSettings({ minPoints: 1, maxOver: 1, maxShifts: 2, guaranteeLevel: 5 }),
+      highs
+    });
+
+    expect(result.status).toBe('infeasible');
+    const types = result.infeasibilityDiagnosis?.issues.map(i => i.type) ?? [];
+    expect(types).toContain('concurrent_overlap');
+    expect(types).not.toContain('guarantee_impossible');
+  }, 60000);
+
   it('handles a camp where nobody submitted preferences at all', async () => {
     const shifts = [
       makeShift('1', '2026-08-01', 8, 12),

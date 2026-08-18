@@ -151,6 +151,17 @@ trace. The Shifts sheet is passed through verbatim so Block/Capacity/Hours
 survive; Prefs headers reuse the ShiftID exactly as written so "001" stays
 "001" and normalizes to the same id on re-read.
 
+**Per-person group limits** are the mirror of a block: `sum(x[v,s] for s in g)
+<= limit` against a block's `>= 1`. `shiftGroupKey` is `block ?? role`, so
+roles group without any extra column and a Block name unifies inconsistently
+worded rows. `activeGroupLimits` drops limits naming a group that no longer
+exists or that are at/above the group size, keeping stale or no-op rules out of
+the model. Limits live in `Settings.groupLimits` (name -> max), seeded from an
+optional `MaxPerPerson` column - strictest wins when rows of a group disagree -
+and editable on the Review page. Both phases add the rows via
+`addGroupLimitConstraints`, and `scheduleValidation` reports hand edits that
+exceed a cap.
+
 Block-specific failure modes are caught at the right layer: the parser
 rejects duplicate (normalized) shift ids outright and warns on block names
 that differ only by case; `diagnoseInfeasibility` adds a `block_conflict`

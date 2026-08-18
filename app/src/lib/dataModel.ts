@@ -70,6 +70,75 @@ export function summarizeFullCampBlocks(shifts: Shift[]): BlockSummary[] {
 }
 
 /**
+ * The group a shift belongs to for "how many of these may one person take".
+ *
+ * The Block name if there is one, otherwise the Role. Roles group naturally -
+ * five separate Dinner Prep shifts across the week are obviously the same job -
+ * so capping "one dinner each" needs no extra column at all. When roles are
+ * worded inconsistently (two spellings of the same dinner shift), giving both
+ * the same Block name unifies them.
+ */
+export function shiftGroupKey(shift: Shift): string {
+  return shift.block?.trim() || shift.role.trim();
+}
+
+export interface ShiftGroup {
+  name: string;
+  shifts: Shift[];
+  capacity: number;
+  /** True when the group came from the Block column rather than the Role. */
+  fromBlock: boolean;
+}
+
+/**
+ * Every group of shifts one person could take more than one of, in sheet
+ * order. Groups with a single slot are included - a limit on them is
+ * meaningless but harmless, and hiding them would make the list feel arbitrary.
+ */
+export function getShiftGroups(shifts: Shift[]): ShiftGroup[] {
+  const groups = new Map<string, ShiftGroup>();
+  for (const shift of shifts) {
+    const name = shiftGroupKey(shift);
+    if (!name) continue;
+    const existing = groups.get(name);
+    if (existing) {
+      existing.shifts.push(shift);
+      existing.capacity += shift.capacity;
+    } else {
+      groups.set(name, {
+        name,
+        shifts: [shift],
+        capacity: shift.capacity,
+        fromBlock: !!shift.block?.trim()
+      });
+    }
+  }
+  return [...groups.values()];
+}
+
+/**
+ * Groups the user has capped, as name -> most shifts one person may take.
+ * Entries naming a group that no longer exists are dropped, so editing the
+ * shift list cannot leave a stale rule silently constraining the solve.
+ */
+export function activeGroupLimits(
+  shifts: Shift[],
+  groupLimits: Record<string, number>
+): { group: ShiftGroup; limit: number }[] {
+  const byName = new Map(getShiftGroups(shifts).map(g => [g.name, g]));
+  const active: { group: ShiftGroup; limit: number }[] = [];
+  for (const [name, limit] of Object.entries(groupLimits)) {
+    const group = byName.get(name);
+    if (!group || !Number.isFinite(limit) || limit < 0) continue;
+    // A limit at or above the group size constrains nothing; skip it so the
+    // model stays small and the UI does not claim a rule that does nothing.
+    if (limit >= group.shifts.length) continue;
+    active.push({ group, limit });
+  }
+  return active;
+}
+
+/**
  * Blocks that actually oblige everyone to take part.
  *
  * A block only binds if it has room for the whole camp. When it holds fewer

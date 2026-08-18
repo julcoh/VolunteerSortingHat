@@ -2,7 +2,7 @@ import { useState, useMemo } from 'react';
 import { useAppStore } from '../store/appStore';
 import { runSolver, SolveCancelled } from '../lib/solver/solverClient';
 import { checkSettingsFeasibility } from '../lib/solver/feasibilityChecker';
-import { summarizeFullCampBlocks, mandatoryBlockHours } from '../lib/dataModel';
+import { summarizeFullCampBlocks, mandatoryBlockHours, getShiftGroups } from '../lib/dataModel';
 
 interface ValidationIssue {
   type: 'error' | 'warning';
@@ -49,6 +49,22 @@ export function DataReview() {
   const fullCampBlocks = useMemo(() => summarizeFullCampBlocks(shifts), [shifts]);
   const bindingBlockCount = fullCampBlocks.filter(b => b.capacity >= volunteers.length).length;
   const blockHoursFloor = mandatoryBlockHours(shifts, volunteers.length);
+
+  // Groups a per-person cap could apply to. Only those with more than one
+  // shift can be capped meaningfully, so single-shift roles are left out.
+  const shiftGroups = useMemo(
+    () => getShiftGroups(shifts).filter(g => g.shifts.length > 1),
+    [shifts]
+  );
+  const [showAllGroups, setShowAllGroups] = useState(false);
+  const limitedCount = shiftGroups.filter(g => settings.groupLimits[g.name] !== undefined).length;
+
+  const setGroupLimit = (name: string, value: number | null) => {
+    const next = { ...settings.groupLimits };
+    if (value === null) delete next[name];
+    else next[name] = value;
+    updateSettings({ groupLimits: next });
+  };
 
   // Comprehensive input validation (#008)
   const validationIssues = useMemo((): ValidationIssue[] => {
@@ -237,8 +253,23 @@ export function DataReview() {
       }
     }
 
+    // A per-person cap has to leave enough room to staff the group itself.
+    for (const group of getShiftGroups(shifts)) {
+      const limit = settings.groupLimits[group.name];
+      if (limit === undefined || volunteers.length === 0) continue;
+      const reachable = volunteers.length * limit;
+      if (reachable < group.capacity) {
+        issues.push({
+          type: 'error',
+          category: 'Group limit too tight',
+          message: `"${group.name}" needs ${group.capacity} slot(s) filled, but ${limit} per person across ${volunteers.length} volunteers only covers ${reachable}`,
+          details: [`Raise the limit to at least ${Math.ceil(group.capacity / volunteers.length)}, or reduce the capacity of those shifts.`]
+        });
+      }
+    }
+
     return issues;
-  }, [shifts, volunteers, settings.minPoints, settings.maxOver, settings.maxShifts]);
+  }, [shifts, volunteers, settings.minPoints, settings.maxOver, settings.maxShifts, settings.groupLimits]);
 
   // Live check on the settings themselves, so a slider dragged into an
   // impossible combination says so immediately rather than after a solve.
@@ -549,6 +580,86 @@ export function DataReview() {
               </tbody>
             </table>
           </div>
+        </div>
+      )}
+
+      {/* Per-person limits on a kind of shift */}
+      {shiftGroups.length > 0 && (
+        <div className="mb-6 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg shadow-sm">
+          <div className="p-5 border-b border-gray-100 dark:border-gray-700">
+            <h3 className="text-lg font-semibold text-gray-700 dark:text-gray-200">Limit Repeats of the Same Job</h3>
+            <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">
+              Stop one person being given the same job over and over - "everyone gets at most one
+              dinner shift". Leave a group blank for no limit.
+              {limitedCount > 0 && (
+                <span className="block mt-1 text-blue-600 dark:text-blue-400">
+                  {limitedCount} group{limitedCount === 1 ? '' : 's'} limited.
+                </span>
+              )}
+            </p>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="min-w-full text-sm">
+              <thead className="bg-gray-50 dark:bg-gray-700">
+                <tr>
+                  <th className="px-3 py-2 text-left border-b border-gray-200 dark:border-gray-600 font-medium text-gray-600 dark:text-gray-300">Group</th>
+                  <th className="px-3 py-2 text-center border-b border-gray-200 dark:border-gray-600 font-medium text-gray-600 dark:text-gray-300">Shifts</th>
+                  <th className="px-3 py-2 text-center border-b border-gray-200 dark:border-gray-600 font-medium text-gray-600 dark:text-gray-300">Slots</th>
+                  <th className="px-3 py-2 text-center border-b border-gray-200 dark:border-gray-600 font-medium text-gray-600 dark:text-gray-300">Max per person</th>
+                </tr>
+              </thead>
+              <tbody className="bg-white dark:bg-gray-800">
+                {(showAllGroups ? shiftGroups : shiftGroups.slice(0, 8)).map((group) => {
+                  const limit = settings.groupLimits[group.name];
+                  const needed = volunteers.length > 0 ? Math.ceil(group.capacity / volunteers.length) : 1;
+                  const tooTight = limit !== undefined && volunteers.length > 0 && limit * volunteers.length < group.capacity;
+                  return (
+                    <tr key={group.name} className="hover:bg-gray-50 dark:hover:bg-gray-700">
+                      <td className="px-3 py-2 border-b border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-300">
+                        {group.name}
+                        {group.fromBlock && (
+                          <span className="ml-2 px-2 py-0.5 rounded text-xs bg-purple-100 dark:bg-purple-900/40 text-purple-700 dark:text-purple-300">block</span>
+                        )}
+                      </td>
+                      <td className="px-3 py-2 border-b border-gray-200 dark:border-gray-700 text-center text-gray-600 dark:text-gray-400">{group.shifts.length}</td>
+                      <td className="px-3 py-2 border-b border-gray-200 dark:border-gray-700 text-center text-gray-600 dark:text-gray-400">{group.capacity}</td>
+                      <td className="px-3 py-1 border-b border-gray-200 dark:border-gray-700 text-center">
+                        <select
+                          value={limit === undefined ? '' : String(limit)}
+                          onChange={(e) => setGroupLimit(group.name, e.target.value === '' ? null : Number(e.target.value))}
+                          className={`px-2 py-1 rounded border bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 ${
+                            tooTight
+                              ? 'border-red-400 dark:border-red-600'
+                              : 'border-gray-200 dark:border-gray-600'
+                          }`}
+                        >
+                          <option value="">No limit</option>
+                          {Array.from({ length: Math.min(group.shifts.length - 1, 5) }, (_, i) => i + 1).map(n => (
+                            <option key={n} value={n}>{n}</option>
+                          ))}
+                        </select>
+                        {tooTight && (
+                          <div className="text-xs text-red-600 dark:text-red-400 mt-1">
+                            needs at least {needed}
+                          </div>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+          {shiftGroups.length > 8 && (
+            <div className="px-5 py-3 border-t border-gray-100 dark:border-gray-700">
+              <button
+                onClick={() => setShowAllGroups(!showAllGroups)}
+                className="text-sm text-blue-600 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-300"
+              >
+                {showAllGroups ? 'Show fewer' : `Show all ${shiftGroups.length} groups`}
+              </button>
+            </div>
+          )}
         </div>
       )}
 

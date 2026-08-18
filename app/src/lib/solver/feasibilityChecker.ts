@@ -1,5 +1,5 @@
 import type { Shift, Volunteer, Settings } from '../../types';
-import { bindingFullCampBlocks, volunteersWithPreferences } from '../dataModel';
+import { activeGroupLimits, bindingFullCampBlocks, volunteersWithPreferences } from '../dataModel';
 
 /**
  * Bipartite matching to check if every volunteer can get at least one
@@ -370,6 +370,17 @@ export function checkSettingsFeasibility(
       return {
         feasible: false,
         reason: `The full-camp blocks commit everyone to at least ${mandatoryHours.toFixed(1)} hours, but these settings cap someone at ${tightest.ceiling.toFixed(1)}.${whose} Raise the maximum by at least ${(mandatoryHours - tightest.ceiling).toFixed(1)}.`
+      };
+    }
+  }
+
+  // A per-person cap has to leave room for the group's own slots to be staffed.
+  for (const { group, limit } of activeGroupLimits(shifts, settings.groupLimits ?? {})) {
+    const reachable = volunteers.length * limit;
+    if (reachable < group.capacity) {
+      return {
+        feasible: false,
+        reason: `"${group.name}" has ${group.capacity} slot(s) to fill, but allowing each of the ${volunteers.length} volunteers at most ${limit} only covers ${reachable}. Raise that limit to at least ${Math.ceil(group.capacity / volunteers.length)}.`
       };
     }
   }

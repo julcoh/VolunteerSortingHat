@@ -18,6 +18,14 @@ const PRE_ASSIGNED_COLUMNS = ['PreAssignedHours', 'PreAssignedPoints', 'MinPoint
  */
 const BLOCK_COLUMNS = ['Block', 'FullCampBlock'] as const;
 
+/**
+ * Optional column capping how many shifts from this shift's group one person
+ * may take - "everyone gets at most one dinner shift". The group is the Block
+ * name if there is one, otherwise the Role, so the same value is repeated on
+ * every row of the group.
+ */
+const LIMIT_COLUMNS = ['MaxPerPerson', 'Limit', 'MaxPerVolunteer'] as const;
+
 /** First of `names` that the row actually has a value for. */
 function firstPresent(row: Record<string, unknown>, names: readonly string[]): unknown {
   for (const name of names) {
@@ -93,6 +101,8 @@ export function parseExcelFile(buffer: ArrayBuffer): ParsedData {
   const warnings: string[] = [];
   const shifts: Shift[] = [];
   const volunteers: Volunteer[] = [];
+  const rawGroupLimits = new Map<string, number>();
+  const conflictingLimits = new Set<string>();
 
   // Default settings - will be auto-detected by store after parsing
   const settings: Settings = {
@@ -107,6 +117,7 @@ export function parseExcelFile(buffer: ArrayBuffer): ParsedData {
     detectedMinPoints: { min: 0, max: 10, recommended: 6 },
     detectedMaxOver: { min: 0, max: 5, recommended: 2 },
     detectedMaxShifts: { min: 1, max: 20, recommended: 10 },
+    groupLimits: {},
     seed: Math.floor(Math.random() * 1000000)
   };
 
@@ -155,6 +166,7 @@ export function parseExcelFile(buffer: ArrayBuffer): ParsedData {
         }
 
         const blockValue = firstPresent(row, BLOCK_COLUMNS);
+        const limitValue = firstPresent(row, LIMIT_COLUMNS);
 
         shifts.push({
           id: shiftId,
@@ -167,6 +179,23 @@ export function parseExcelFile(buffer: ArrayBuffer): ParsedData {
           jotformLabel: row['Jotform Label'] ? String(row['Jotform Label']) : undefined,
           block: blockValue !== undefined ? String(blockValue).trim() || undefined : undefined
         });
+
+        if (limitValue !== undefined) {
+          const limit = Number(limitValue);
+          const groupName = (blockValue !== undefined ? String(blockValue).trim() : '')
+            || String(row['Role'] ?? '').trim();
+          if (!Number.isFinite(limit) || limit < 0) {
+            warnings.push(`Shift ${shiftId}: "${String(limitValue)}" is not a usable per-person limit; ignoring it.`);
+          } else if (groupName) {
+            // Rows of a group should agree; if they do not, the strictest wins
+            // rather than whichever row happened to be read last.
+            const existing = rawGroupLimits.get(groupName);
+            rawGroupLimits.set(groupName, existing === undefined ? limit : Math.min(existing, limit));
+            if (existing !== undefined && existing !== limit) {
+              conflictingLimits.add(groupName);
+            }
+          }
+        }
       }
 
       if (shifts.length === 0) {
@@ -273,6 +302,14 @@ export function parseExcelFile(buffer: ArrayBuffer): ParsedData {
   } catch (e) {
     errors.push(`Failed to parse Excel file: ${e instanceof Error ? e.message : String(e)}`);
   }
+
+  if (conflictingLimits.size > 0) {
+    warnings.push(
+      `Different per-person limits were given for the same group; the strictest was used for ` +
+      `${[...conflictingLimits].map(n => `"${n}"`).join(', ')}.`
+    );
+  }
+  settings.groupLimits = Object.fromEntries(rawGroupLimits);
 
   return { shifts, volunteers, settings, errors, warnings };
 }

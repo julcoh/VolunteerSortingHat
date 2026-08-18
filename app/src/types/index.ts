@@ -49,6 +49,13 @@ export interface Settings {
   detectedMaxOver: SettingsRange;
   detectedMaxShifts: SettingsRange;
 
+  /**
+   * Most shifts one person may take from a given group, keyed by group name
+   * (the Block name, or the Role when there is no Block). Absent means no
+   * limit. This is how "everyone does at most one dinner shift" is expressed.
+   */
+  groupLimits: Record<string, number>;
+
   // Internal (not shown to user)
   seed: number;           // Random seed for tie-breaking
 }

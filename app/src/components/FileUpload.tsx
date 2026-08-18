@@ -55,6 +55,7 @@ export function FileUpload() {
           detectedMinPoints: { min: 0, max: 10, recommended: 6 },
           detectedMaxOver: { min: 0, max: 5, recommended: 2 },
           detectedMaxShifts: { min: 1, max: 20, recommended: 10 },
+          groupLimits: {},
           seed: Math.floor(Math.random() * 1000000)
         },
         errors: [`Failed to read file: ${error instanceof Error ? error.message : String(error)}`],
@@ -247,6 +248,14 @@ export function FileUpload() {
               exactly what it changed.
             </p>
             <p>
+              <strong>Stopping repeats of the same job.</strong> Nobody wants three dinner shifts.
+              On the Review page you can cap how many shifts of a kind one person gets - set
+              Dinner to 1 and everyone gets at most one. Shifts are grouped by their Role, so this
+              needs nothing extra in your file; if the same job is worded differently on different
+              days, give those rows the same Block name to join them up. You can also set it in the
+              file with a <strong>MaxPerPerson</strong> column.
+            </p>
+            <p>
               <strong>You always get the last word.</strong> On the results page you can move people
               between shifts, take someone off, or add someone, before you export. The tool
               re-checks everything as you go and tells you what any change costs - a shift left
@@ -303,7 +312,8 @@ export function FileUpload() {
                   <tr><td className="px-2 py-1 border-b border-gray-200 dark:border-gray-600">EndTime</td><td className="px-2 py-1 border-b border-gray-200 dark:border-gray-600">When shift ends</td><td className="px-2 py-1 border-b border-gray-200 dark:border-gray-600">1:00 PM</td></tr>
                   <tr><td className="px-2 py-1 border-b border-gray-200 dark:border-gray-600">Capacity</td><td className="px-2 py-1 border-b border-gray-200 dark:border-gray-600">People needed</td><td className="px-2 py-1 border-b border-gray-200 dark:border-gray-600">3</td></tr>
                   <tr><td className="px-2 py-1 border-b border-gray-200 dark:border-gray-600">Hours</td><td className="px-2 py-1 border-b border-gray-200 dark:border-gray-600">How much this shift counts toward someone's total</td><td className="px-2 py-1 border-b border-gray-200 dark:border-gray-600">2</td></tr>
-                  <tr><td className="px-2 py-1">Block</td><td className="px-2 py-1"><em>Optional.</em> Name of a full-camp block. Everyone takes at least one shift from each block. Leave blank for ordinary shifts</td><td className="px-2 py-1">Cleanup</td></tr>
+                  <tr><td className="px-2 py-1 border-b border-gray-200 dark:border-gray-600">Block</td><td className="px-2 py-1 border-b border-gray-200 dark:border-gray-600"><em>Optional.</em> Name of a full-camp block. Everyone takes at least one shift from each block. Leave blank for ordinary shifts</td><td className="px-2 py-1 border-b border-gray-200 dark:border-gray-600">Cleanup</td></tr>
+                  <tr><td className="px-2 py-1">MaxPerPerson</td><td className="px-2 py-1"><em>Optional.</em> Most shifts of this kind one person may be given. Put the same value on every row of the group</td><td className="px-2 py-1">1</td></tr>
                 </tbody>
               </table>
             </div>

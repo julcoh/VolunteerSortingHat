@@ -2,6 +2,7 @@ import { useState, useMemo } from 'react';
 import { useAppStore } from '../store/appStore';
 import { runSolver, SolveCancelled } from '../lib/solver/solverClient';
 import { checkSettingsFeasibility } from '../lib/solver/feasibilityChecker';
+import { summarizeFullCampBlocks } from '../lib/dataModel';
 
 interface ValidationIssue {
   type: 'error' | 'warning';
@@ -37,20 +38,28 @@ export function DataReview() {
   const requiredPoints = volunteers.length * settings.minPoints;
 
   const prefsCount = volunteers.reduce((sum, v) => sum + v.preferences.size, 0);
-  const avgPrefs = volunteers.length > 0 ? (prefsCount / volunteers.length).toFixed(1) : 0;
+  const volunteersWhoRanked = volunteers.filter(v => v.preferences.size > 0);
+  const avgPrefs = volunteersWhoRanked.length > 0
+    ? (prefsCount / volunteersWhoRanked.length).toFixed(1)
+    : '0';
+
+  // Full-camp blocks: groups of shifts everyone must take one of.
+  const fullCampBlocks = useMemo(() => summarizeFullCampBlocks(shifts), [shifts]);
+  const mandatoryBlockHours = fullCampBlocks.reduce((sum, b) => sum + b.minHours, 0);
 
   // Comprehensive input validation (#008)
   const validationIssues = useMemo((): ValidationIssue[] => {
     const issues: ValidationIssue[] = [];
     const shiftIds = new Set(shifts.map(s => s.id));
 
-    // Check for volunteers with no preferences
+    // Volunteers who never submitted a form. Not an error - they still work
+    // their share, the optimizer just places them wherever they help most.
     const volunteersWithNoPrefs = volunteers.filter(v => v.preferences.size === 0);
     if (volunteersWithNoPrefs.length > 0) {
       issues.push({
-        type: 'error',
-        category: 'Missing Preferences',
-        message: `${volunteersWithNoPrefs.length} volunteer(s) have no shift preferences`,
+        type: 'warning',
+        category: 'No Preferences Submitted',
+        message: `${volunteersWithNoPrefs.length} volunteer(s) submitted no preferences - they'll be placed wherever they fit best, and are left out of the preference-quality scores`,
         details: volunteersWithNoPrefs.map(v => v.name)
       });
     }
@@ -105,8 +114,10 @@ export function DataReview() {
       }
     }
 
-    // Shifts with zero preference demand
-    const shiftsWithNoPrefs = shifts.filter(s => (shiftPreferenceCounts.get(s.id) || 0) === 0);
+    // Shifts with zero preference demand. Block shifts are exempt: nobody
+    // has to rank a shift the whole camp is obliged to cover anyway, so an
+    // unranked block shift is the normal case, not a smell.
+    const shiftsWithNoPrefs = shifts.filter(s => !s.block && (shiftPreferenceCounts.get(s.id) || 0) === 0);
     if (shiftsWithNoPrefs.length > 0) {
       issues.push({
         type: 'warning',
@@ -171,8 +182,59 @@ export function DataReview() {
       });
     }
 
+    // Full-camp blocks: everyone must take a shift from each, so a block that
+    // cannot hold the camp - or that costs more hours than people are allowed
+    // to work - makes the whole schedule impossible.
+    const blocks = summarizeFullCampBlocks(shifts);
+    if (blocks.length > 0) {
+      const undersized = blocks.filter(b => b.capacity < volunteers.length);
+      if (undersized.length > 0) {
+        issues.push({
+          type: 'error',
+          category: 'Full-Camp Block Too Small',
+          message: `${undersized.length} full-camp block(s) have fewer slots than there are volunteers (${volunteers.length})`,
+          details: undersized.map(b => `"${b.name}": ${b.capacity} slot(s) across ${b.shifts.length} shift(s)`)
+        });
+      }
+
+      const oversized = blocks.filter(b => b.capacity > volunteers.length);
+      if (oversized.length > 0) {
+        issues.push({
+          type: 'warning',
+          category: 'Full-Camp Block Has Spare Slots',
+          message: `${oversized.length} full-camp block(s) have more slots than volunteers, so some people will take more than one shift from them`,
+          details: oversized.map(b => `"${b.name}": ${b.capacity} slot(s) for ${volunteers.length} volunteers`)
+        });
+      }
+
+      // Pre-assigned hours lower someone's whole band, so the person with the
+      // most of them has the least room left for the shifts blocks force.
+      const mandatoryHours = blocks.reduce((sum, b) => sum + b.minHours, 0);
+      const tightest = volunteers.reduce((lowest, v) => {
+        const ceiling = Math.max(0, settings.minPoints - v.preAssignedPoints) + settings.maxOver;
+        return ceiling < lowest.ceiling ? { name: v.name, ceiling } : lowest;
+      }, { name: '', ceiling: Infinity });
+      if (volunteers.length > 0 && mandatoryHours > tightest.ceiling + 0.001) {
+        issues.push({
+          type: 'error',
+          category: 'Full-Camp Blocks Exceed Hours Limit',
+          message: `The full-camp blocks commit everyone to at least ${mandatoryHours.toFixed(1)} hours, but the settings cap ${tightest.name} at ${tightest.ceiling.toFixed(1)}`,
+          details: blocks.map(b => `"${b.name}": cheapest shift is ${b.minHours} hour(s)`)
+        });
+      }
+
+      if (blocks.length > settings.maxShifts) {
+        issues.push({
+          type: 'error',
+          category: 'Full-Camp Blocks Exceed Shift Limit',
+          message: `${blocks.length} full-camp blocks means everyone needs at least ${blocks.length} shifts, but the maximum is ${settings.maxShifts}`,
+          details: [`Raise "Maximum Shifts per Volunteer" to at least ${blocks.length} in Advanced Settings.`]
+        });
+      }
+    }
+
     return issues;
-  }, [shifts, volunteers, settings.minPoints]);
+  }, [shifts, volunteers, settings.minPoints, settings.maxOver, settings.maxShifts]);
 
   // Live check on the settings themselves, so a slider dragged into an
   // impossible combination says so immediately rather than after a solve.
@@ -359,6 +421,12 @@ export function DataReview() {
               <span className="text-gray-500 dark:text-gray-400">Total hours available:</span>
               <span className="font-medium text-gray-800 dark:text-gray-200">{totalPoints}</span>
             </div>
+            {fullCampBlocks.length > 0 && (
+              <div className="flex justify-between">
+                <span className="text-gray-500 dark:text-gray-400">Full-camp blocks:</span>
+                <span className="font-medium text-gray-800 dark:text-gray-200">{fullCampBlocks.length}</span>
+              </div>
+            )}
           </div>
         </div>
 
@@ -374,6 +442,14 @@ export function DataReview() {
               <span className="text-gray-500 dark:text-gray-400">Avg preferences/person:</span>
               <span className="font-medium text-gray-800 dark:text-gray-200">{avgPrefs}</span>
             </div>
+            {volunteersWhoRanked.length < volunteers.length && (
+              <div className="flex justify-between">
+                <span className="text-gray-500 dark:text-gray-400">No preferences submitted:</span>
+                <span className="font-medium text-gray-800 dark:text-gray-200">
+                  {volunteers.length - volunteersWhoRanked.length}
+                </span>
+              </div>
+            )}
             <div className="flex justify-between">
               <span className="text-gray-500 dark:text-gray-400">Hours per person:</span>
               <span className="font-medium text-gray-800 dark:text-gray-200">{settings.minPoints} - {settings.minPoints + settings.maxOver}</span>
@@ -405,6 +481,62 @@ export function DataReview() {
           </div>
         </div>
       </div>
+
+      {/* Full-Camp Blocks */}
+      {fullCampBlocks.length > 0 && (
+        <div className="mb-6 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg shadow-sm">
+          <div className="p-5 border-b border-gray-100 dark:border-gray-700">
+            <h3 className="text-lg font-semibold text-gray-700 dark:text-gray-200">Full-Camp Blocks</h3>
+            <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">
+              Every volunteer takes at least one shift from each of these groups. Together they
+              commit everyone to at least <strong>{mandatoryBlockHours.toFixed(1)} hours</strong> and{' '}
+              <strong>{fullCampBlocks.length} shift{fullCampBlocks.length === 1 ? '' : 's'}</strong> before
+              any preference is considered.
+            </p>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="min-w-full text-sm">
+              <thead className="bg-gray-50 dark:bg-gray-700">
+                <tr>
+                  <th className="px-3 py-2 text-left border-b border-gray-200 dark:border-gray-600 font-medium text-gray-600 dark:text-gray-300">Block</th>
+                  <th className="px-3 py-2 text-center border-b border-gray-200 dark:border-gray-600 font-medium text-gray-600 dark:text-gray-300">Shifts</th>
+                  <th className="px-3 py-2 text-center border-b border-gray-200 dark:border-gray-600 font-medium text-gray-600 dark:text-gray-300">Slots</th>
+                  <th className="px-3 py-2 text-center border-b border-gray-200 dark:border-gray-600 font-medium text-gray-600 dark:text-gray-300">Hours each</th>
+                  <th className="px-3 py-2 text-left border-b border-gray-200 dark:border-gray-600 font-medium text-gray-600 dark:text-gray-300">Fit</th>
+                </tr>
+              </thead>
+              <tbody className="bg-white dark:bg-gray-800">
+                {fullCampBlocks.map((block) => {
+                  const spare = block.capacity - volunteers.length;
+                  return (
+                    <tr key={block.name} className="hover:bg-gray-50 dark:hover:bg-gray-700">
+                      <td className="px-3 py-2 border-b border-gray-200 dark:border-gray-700 font-medium text-gray-700 dark:text-gray-300">{block.name}</td>
+                      <td className="px-3 py-2 border-b border-gray-200 dark:border-gray-700 text-center text-gray-600 dark:text-gray-400">{block.shifts.length}</td>
+                      <td className="px-3 py-2 border-b border-gray-200 dark:border-gray-700 text-center text-gray-600 dark:text-gray-400">{block.capacity}</td>
+                      <td className="px-3 py-2 border-b border-gray-200 dark:border-gray-700 text-center text-gray-600 dark:text-gray-400">
+                        {block.minHours === block.maxHours ? block.minHours : `${block.minHours} - ${block.maxHours}`}
+                      </td>
+                      <td className={`px-3 py-2 border-b border-gray-200 dark:border-gray-700 ${
+                        spare < 0
+                          ? 'text-red-600 dark:text-red-400'
+                          : spare > 0
+                            ? 'text-amber-600 dark:text-amber-400'
+                            : 'text-green-600 dark:text-green-400'
+                      }`}>
+                        {spare < 0
+                          ? `${-spare} too few for ${volunteers.length} volunteers`
+                          : spare > 0
+                            ? `${spare} spare slot${spare === 1 ? '' : 's'} - some people take two`
+                            : `Exactly one each for ${volunteers.length} volunteers`}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
 
       {/* Settings Panel */}
       <div className="mb-8 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg shadow-sm">
@@ -688,6 +820,9 @@ export function DataReview() {
                 <th className="px-3 py-2 text-left border-b border-gray-200 dark:border-gray-600 font-medium text-gray-600 dark:text-gray-300">Date</th>
                 <th className="px-3 py-2 text-left border-b border-gray-200 dark:border-gray-600 font-medium text-gray-600 dark:text-gray-300">Role</th>
                 <th className="px-3 py-2 text-left border-b border-gray-200 dark:border-gray-600 font-medium text-gray-600 dark:text-gray-300">Time</th>
+                {fullCampBlocks.length > 0 && (
+                  <th className="px-3 py-2 text-left border-b border-gray-200 dark:border-gray-600 font-medium text-gray-600 dark:text-gray-300">Block</th>
+                )}
                 <th className="px-3 py-2 text-center border-b border-gray-200 dark:border-gray-600 font-medium text-gray-600 dark:text-gray-300">Capacity</th>
                 <th className="px-3 py-2 text-center border-b border-gray-200 dark:border-gray-600 font-medium text-gray-600 dark:text-gray-300">Hours</th>
               </tr>
@@ -702,6 +837,13 @@ export function DataReview() {
                     {shift.startTime.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} -
                     {shift.endTime.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                   </td>
+                  {fullCampBlocks.length > 0 && (
+                    <td className="px-3 py-2 border-b border-gray-200 dark:border-gray-700">
+                      {shift.block
+                        ? <span className="px-2 py-0.5 rounded text-xs bg-purple-100 dark:bg-purple-900/40 text-purple-700 dark:text-purple-300">{shift.block}</span>
+                        : <span className="text-gray-300 dark:text-gray-600">-</span>}
+                    </td>
+                  )}
                   <td className="px-3 py-1 border-b border-gray-200 dark:border-gray-700 text-center">
                     <input
                       type="number"
@@ -780,7 +922,9 @@ export function DataReview() {
                     </td>
                     <td className="px-3 py-2 border-b border-gray-200 dark:border-gray-700 text-center text-gray-600 dark:text-gray-400">{vol.preferences.size}</td>
                     <td className="px-3 py-2 border-b border-gray-200 dark:border-gray-700 text-gray-500 dark:text-gray-400 font-mono text-xs">
-                      {sortedPrefs.map(([id, rank]) => `#${rank}:${id}`).join(', ')}
+                      {vol.preferences.size === 0
+                        ? <span className="font-sans italic text-gray-400 dark:text-gray-500">No preferences submitted - placed wherever they fit best</span>
+                        : sortedPrefs.map(([id, rank]) => `#${rank}:${id}`).join(', ')}
                     </td>
                   </tr>
                 );

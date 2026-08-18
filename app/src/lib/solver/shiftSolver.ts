@@ -1,5 +1,6 @@
 import type { Shift, Volunteer, Settings, SolverResult, Assignment } from '../../types';
 import { classifyStatus, columnValue, type HighsLike } from './highsTypes';
+import { getFullCampBlocks, hasSubmittedPreferences, summarizeFullCampBlocks } from '../dataModel';
 
 /**
  * Total wall-clock budget for a solve, in seconds.
@@ -184,6 +185,30 @@ export async function solveShiftAssignment(input: SolverInput): Promise<SolverRe
   const shiftIds = shifts.map(s => s.id);
   const volunteerNames = volunteers.map(v => v.name);
 
+  /**
+   * Full-camp blocks: groups of shifts everyone must take at least one of.
+   *
+   * "At least one" rather than "exactly one" on purpose. Every slot has to be
+   * staffed, so if a block holds more slots than the camp holds people, an
+   * exactly-one rule would make the whole schedule arithmetically impossible;
+   * at-least-one still guarantees nobody sits the block out, and lets the
+   * spare slots go to whoever they suit best. The Review page flags a block
+   * whose size does not match the camp so the mismatch is visible.
+   */
+  const fullCampBlocks = [...getFullCampBlocks(shifts).values()];
+
+  /**
+   * People who never submitted preferences. They are excluded from every
+   * measure of preference quality - a satisfaction score they could not
+   * possibly influence would otherwise pin the camp-wide fairness floor at
+   * zero. Every other rule (workload, overlaps, blocks) still applies, and the
+   * objective is flat across their options, so the solver is free to use them
+   * wherever they help most.
+   */
+  const noPreferences = new Set(
+    volunteers.filter(v => !hasSubmittedPreferences(v)).map(v => v.name)
+  );
+
   // Build lookup maps
   const shiftById = new Map(shifts.map(s => [s.id, s]));
   const volByName = new Map(volunteers.map(v => [v.name, v]));
@@ -218,12 +243,42 @@ export async function solveShiftAssignment(input: SolverInput): Promise<SolverRe
   log(`Found ${overlappingPairs.length} overlapping shift pairs`, 1, 'Analyzing Data', 5);
   log(`Found ${sequentialPairs.length} sequential shift pairs`, 1, 'Analyzing Data', 10);
   log(`Guarantee level: ${settings.guaranteeLevel > 0 ? `Top ${settings.guaranteeLevel}` : 'None (at least 1 shift)'}`, 1, 'Analyzing Data', 15);
+  if (fullCampBlocks.length > 0) {
+    log(
+      `${fullCampBlocks.length} full-camp block(s): everyone takes a shift from each`,
+      1, 'Analyzing Data', 16
+    );
+  }
+  if (noPreferences.size > 0) {
+    log(
+      `${noPreferences.size} volunteer(s) submitted no preferences - placing them wherever they fit best`,
+      1, 'Analyzing Data', 17
+    );
+  }
 
   // Get preference rank (infinity if not ranked)
   function getRank(volName: string, shiftId: string): number {
     const vol = volByName.get(volName);
     if (!vol) return Infinity;
     return vol.preferences.get(shiftId) ?? Infinity;
+  }
+
+  type Constraint = { row: number[]; val: number[]; lower: number; upper: number };
+
+  /**
+   * One row per full-camp block: this volunteer takes at least one of its
+   * shifts. Shared by both phases so the rule cannot drift between them.
+   */
+  function addFullCampBlockConstraints(
+    vName: string,
+    varIndex: Map<string, number>,
+    constraints: Constraint[]
+  ): void {
+    for (const blockShifts of fullCampBlocks) {
+      const row = blockShifts.map(shift => varIndex.get(`${vName}|${shift.id}`)!);
+      if (row.length === 0) continue;
+      constraints.push({ row, val: row.map(() => 1), lower: 1, upper: Infinity });
+    }
   }
 
   /**
@@ -463,7 +518,7 @@ export async function solveShiftAssignment(input: SolverInput): Promise<SolverRe
     }
 
     // Build constraints
-    const constraints: { row: number[], val: number[], lower: number, upper: number }[] = [];
+    const constraints: Constraint[] = [];
 
     // 1. Shift capacity constraints (soft - <= capacity)
     for (const shift of shifts) {
@@ -543,21 +598,31 @@ export async function solveShiftAssignment(input: SolverInput): Promise<SolverRe
         }
       }
 
-      // 2g. AVERAGE SATISFACTION CONSTRAINT
+      // 2g. FULL-CAMP BLOCKS: one shift from each, for everybody
+      addFullCampBlockConstraints(vName, varIndex, constraints);
+
+      // 2h. AVERAGE SATISFACTION CONSTRAINT
       // For avg satisfaction >= targetAvg:
       // sum(weight * x) >= targetAvg * sum(x)
       // sum(weight * x) - targetAvg * sum(x) >= 0
       // sum((weight - targetAvg) * x) >= 0
-      const avgRow: number[] = [];
-      const avgVal: number[] = [];
-      for (const sId of shiftIds) {
-        const idx = varIndex.get(`${vName}|${sId}`)!;
-        const weight = getSatisfactionWeight(getRank(vName, sId));
-        const adjustedWeight = weight - targetAvg;
-        avgRow.push(idx);
-        avgVal.push(adjustedWeight);
+      //
+      // Skipped for anyone who submitted no preferences: every weight of
+      // theirs is zero, so the row would read "0 >= targetAvg * shifts",
+      // which only holds when targetAvg is zero. One blank form would
+      // otherwise collapse the fairness floor for the entire camp.
+      if (!noPreferences.has(vName)) {
+        const avgRow: number[] = [];
+        const avgVal: number[] = [];
+        for (const sId of shiftIds) {
+          const idx = varIndex.get(`${vName}|${sId}`)!;
+          const weight = getSatisfactionWeight(getRank(vName, sId));
+          const adjustedWeight = weight - targetAvg;
+          avgRow.push(idx);
+          avgVal.push(adjustedWeight);
+        }
+        constraints.push({ row: avgRow, val: avgVal, lower: 0, upper: Infinity });
       }
-      constraints.push({ row: avgRow, val: avgVal, lower: 0, upper: Infinity });
     }
 
     // 3. Sequential shift penalty constraints (only when using soft penalties)
@@ -851,7 +916,71 @@ export async function solveShiftAssignment(input: SolverInput): Promise<SolverRe
       }
     }
 
-    // 5. Check preference coverage for guarantee
+    // 5. Full-camp blocks
+    const blockSummaries = summarizeFullCampBlocks(shifts);
+    if (blockSummaries.length > 0) {
+      const tooSmall = blockSummaries.filter(b => b.capacity < volunteers.length);
+      if (tooSmall.length > 0) {
+        issues.push({
+          type: 'block_too_small',
+          description:
+            `Every volunteer must take a shift from each full-camp block, but ` +
+            tooSmall
+              .map(b => `"${b.name}" only has ${b.capacity} slot(s) for ${volunteers.length} volunteers`)
+              .join('; ') + '.',
+          suggestion: 'Raise the capacity of the shifts in that block, or add more shifts to it.'
+        });
+      }
+
+      // Pre-assigned hours shrink someone's whole band, so measure the block
+      // floor against the tightest personal ceiling rather than the nominal one.
+      const mandatoryHours = blockSummaries.reduce((sum, b) => sum + b.minHours, 0);
+      const tightestCeiling = Math.min(...volunteers.map(v => volMaxPoints.get(v.name)!));
+      if (mandatoryHours > tightestCeiling + 0.001) {
+        issues.push({
+          type: 'block_hours_exceed_band',
+          description:
+            `The ${blockSummaries.length} full-camp block(s) commit everyone to at least ` +
+            `${mandatoryHours.toFixed(1)} hours before any choice is made, but the settings cap ` +
+            `at least one person at ${tightestCeiling.toFixed(1)}.`,
+          suggestion: 'Raise the maximum hours per person, or lower the hours on the block shifts.'
+        });
+      }
+
+      // Two blocks whose shifts all collide in time force everyone to be in
+      // two places at once. The generic concurrent-capacity check also fires
+      // on this data, but naming the blocks tells the user what to move.
+      for (let i = 0; i < blockSummaries.length; i++) {
+        for (let j = i + 1; j < blockSummaries.length; j++) {
+          const a = blockSummaries[i];
+          const b = blockSummaries[j];
+          const compatible = a.shifts.some(sa =>
+            b.shifts.some(sb => !shiftsOverlap(sa, sb))
+          );
+          if (!compatible) {
+            issues.push({
+              type: 'block_conflict',
+              description:
+                `Every shift in full-camp block "${a.name}" overlaps every shift in block ` +
+                `"${b.name}", but each volunteer must take one from both.`,
+              suggestion: 'Move some shifts in one of these blocks to a different time or day.'
+            });
+          }
+        }
+      }
+
+      if (blockSummaries.length > settings.maxShifts) {
+        issues.push({
+          type: 'block_count_exceeds_max_shifts',
+          description:
+            `There are ${blockSummaries.length} full-camp blocks - so everyone needs at least ` +
+            `${blockSummaries.length} shifts - but the maximum is ${settings.maxShifts} per person.`,
+          suggestion: `Raise the maximum shifts per person to at least ${blockSummaries.length}.`
+        });
+      }
+    }
+
+    // 6. Check preference coverage for guarantee
     if (settings.guaranteeLevel > 0) {
       let volunteersWithNoEligibleShifts = 0;
       let volunteersWithFewOptions = 0;
@@ -947,7 +1076,7 @@ export async function solveShiftAssignment(input: SolverInput): Promise<SolverRe
       }
     }
 
-    const constraints: { row: number[], val: number[], lower: number, upper: number }[] = [];
+    const constraints: Constraint[] = [];
 
     // 1. Shift capacity constraints - HARD (== capacity)
     for (const shift of shifts) {
@@ -1032,9 +1161,14 @@ export async function solveShiftAssignment(input: SolverInput): Promise<SolverRe
         }
       }
 
+      // FULL-CAMP BLOCKS: one shift from each, for everybody
+      addFullCampBlockConstraints(vName, varIndex, constraints);
+
       // FAIRNESS FLOOR: carry phase 1's result forward, so filling every shift
       // does not quietly throw away the egalitarian solution it worked out.
-      if (fairnessFloor > 0) {
+      // Skipped for volunteers who submitted no preferences, for the same
+      // reason as in phase 1.
+      if (fairnessFloor > 0 && !noPreferences.has(vName)) {
         const avgRow: number[] = [];
         const avgVal: number[] = [];
         for (const sId of shiftIds) {

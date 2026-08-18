@@ -12,6 +12,12 @@ import type { Shift, Volunteer, Settings, ParsedData } from '../../types';
 const HOURS_COLUMNS = ['Hours', 'Points'] as const;
 const PRE_ASSIGNED_COLUMNS = ['PreAssignedHours', 'PreAssignedPoints', 'MinPoints'] as const;
 
+/**
+ * Column naming the full-camp block a shift belongs to. Optional - a file
+ * without it behaves exactly as before.
+ */
+const BLOCK_COLUMNS = ['Block', 'FullCampBlock'] as const;
+
 /** First of `names` that the row actually has a value for. */
 function firstPresent(row: Record<string, unknown>, names: readonly string[]): unknown {
   for (const name of names) {
@@ -148,6 +154,8 @@ export function parseExcelFile(buffer: ArrayBuffer): ParsedData {
           continue;
         }
 
+        const blockValue = firstPresent(row, BLOCK_COLUMNS);
+
         shifts.push({
           id: shiftId,
           date: String(dateVal ?? ''),
@@ -156,12 +164,48 @@ export function parseExcelFile(buffer: ArrayBuffer): ParsedData {
           endTime,
           capacity: Number(row['Capacity'] ?? 1),
           points: Number(firstPresent(row, HOURS_COLUMNS) ?? 1),
-          jotformLabel: row['Jotform Label'] ? String(row['Jotform Label']) : undefined
+          jotformLabel: row['Jotform Label'] ? String(row['Jotform Label']) : undefined,
+          block: blockValue !== undefined ? String(blockValue).trim() || undefined : undefined
         });
       }
 
       if (shifts.length === 0) {
         errors.push('No valid shifts found in Shifts sheet');
+      }
+
+      // Two rows with the same id would silently corrupt the optimization
+      // model - every reference to the id lands on one of them at random.
+      // Ids are compared after normalization, so "1", "001" and "1.0" clash.
+      const idCounts = new Map<string, number>();
+      for (const shift of shifts) {
+        idCounts.set(shift.id, (idCounts.get(shift.id) ?? 0) + 1);
+      }
+      const duplicateIds = [...idCounts.entries()].filter(([, n]) => n > 1);
+      if (duplicateIds.length > 0) {
+        errors.push(
+          `Duplicate ShiftID(s) in the Shifts sheet: ` +
+          duplicateIds.map(([dupId, n]) => `"${dupId}" appears ${n} times`).join(', ') +
+          `. Every shift needs its own unique ID. Note that "1", "001" and "1.0" all count as the same ID.`
+        );
+      }
+
+      // "Cleanup" and "cleanup" would quietly become two separate full-camp
+      // blocks - obliging everyone to take a shift from each. Almost always a
+      // typo, so say so; if two blocks are really wanted, different names fix it.
+      const blockSpellings = new Map<string, Set<string>>();
+      for (const shift of shifts) {
+        if (!shift.block) continue;
+        const key = shift.block.toLowerCase();
+        blockSpellings.set(key, (blockSpellings.get(key) ?? new Set()).add(shift.block));
+      }
+      for (const spellings of blockSpellings.values()) {
+        if (spellings.size > 1) {
+          warnings.push(
+            `Block names ${[...spellings].map(n => `"${n}"`).join(' and ')} differ only in ` +
+            `capitalization, so they count as separate full-camp blocks - everyone would have ` +
+            `to take a shift from each. If they are meant to be one block, spell them identically.`
+          );
+        }
       }
     } else {
       errors.push('Missing required "Shifts" sheet');
@@ -201,10 +245,6 @@ export function parseExcelFile(buffer: ArrayBuffer): ParsedData {
           }
         }
 
-        if (preferences.size === 0) {
-          warnings.push(`Volunteer "${name}" has no preferences set`);
-        }
-
         volunteers.push({
           name,
           preAssignedPoints,
@@ -214,6 +254,17 @@ export function parseExcelFile(buffer: ArrayBuffer): ParsedData {
 
       if (volunteers.length === 0) {
         errors.push('No volunteers found in Prefs sheet');
+      }
+
+      // A blank row of rankings is a legitimate entry, not a mistake: someone
+      // who never filled the form in still has to work. Say so once, with
+      // names, rather than one alarming line per person.
+      const noPrefs = volunteers.filter(v => v.preferences.size === 0);
+      if (noPrefs.length > 0) {
+        warnings.push(
+          `${noPrefs.length} volunteer(s) submitted no preferences and will be placed wherever ` +
+          `they fit best: ${noPrefs.map(v => v.name).join(', ')}`
+        );
       }
     } else {
       errors.push('Missing required "Prefs" sheet');

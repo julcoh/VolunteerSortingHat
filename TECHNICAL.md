@@ -105,14 +105,56 @@ interface Shift {
   endTime: Date;
   capacity: number;
   points: number;
+  block?: string;        // full-camp block name; undefined = ordinary shift
 }
 
 interface Volunteer {
   name: string;
   preAssignedPoints: number;          // points already worked outside the tool
   preferences: Map<string, number>;   // shiftId -> rank (1 = first choice)
+                                      // empty map = no form submitted
 }
 ```
+
+**Full-camp blocks.** Shifts sharing a `block` name form a group every
+volunteer must take at least one shift from. Any number of blocks is
+supported; `lib/dataModel.ts` derives the grouping and its summary statistics
+in one place, used by the parser, the Review validation, `feasibilityChecker`
+and the solver.
+
+The constraint is `>= 1`, not `== 1`. Phase 2 fills every slot exactly, so a
+block holding more slots than the camp holds people makes an exactly-one rule
+arithmetically impossible; at-least-one still guarantees participation and lets
+the spare slots go where they suit best. Block sizing is surfaced on the Review
+page (too small = error, spare slots = warning) rather than left to the solver
+to report as a bare infeasibility.
+
+Block-specific failure modes are caught at the right layer: the parser
+rejects duplicate (normalized) shift ids outright and warns on block names
+that differ only by case; `diagnoseInfeasibility` adds a `block_conflict`
+issue when every shift of one block overlaps every shift of another. A
+randomized battery (`randomBattery.test.ts`) generates seeded camps mixing
+blocks, blank forms and pre-assigned hours, and asserts the full contract:
+exact fill, no double-booking, block coverage, hours inside the reported band,
+shift caps, and the guarantee at the reported level.
+
+Blocks put a floor under both workload and shift count: everyone works at least
+`sum over blocks of (cheapest shift in the block)` hours and at least
+`number of blocks` shifts. `detectOptimalSettings` widens `maxOver` and
+`maxShifts` to clear those floors, and `checkSettingsFeasibility` rejects
+settings that do not - measured against the *tightest personal ceiling*, since
+`preAssignedHours` lowers an individual's whole band.
+
+**Volunteers with no submitted preferences** (`preferences.size === 0`) are
+excluded from every preference-quality measure: the phase 1 average-
+satisfaction constraint, the phase 2 fairness floor, `detectMinimumGuarantee`,
+and the satisfaction statistics on the Results page. Their satisfaction weight
+is zero on every shift, so including them in the egalitarian floor makes the
+row read `0 >= targetAvg * shifts` - satisfiable only at `targetAvg = 0`. One
+blank form would otherwise pin the camp-wide floor at zero and degenerate
+phase 1 into plain total-satisfaction optimisation. Every other constraint
+still applies to them, and the flat objective across their options lets the
+solver place them wherever they help most.
 
 Settings are auto-detected from the data (see `feasibilityChecker.ts`) and
 adjustable in the Review UI; the original's Settings sheet is gone.
@@ -156,9 +198,12 @@ Binary variables `x[v,s]` = volunteer v works shift s.
 **Phase 1 (egalitarian).** Binary search on `targetAvg`, the minimum average
 satisfaction per shift any volunteer must reach. For each target, per volunteer:
 `sum((weight(rank) - targetAvg) * x[v,s]) >= 0`. Plus capacity (`<=`), min/max
-points, max shifts, at least one top-N preference, no overlaps, and
-back-to-back handling (hard constraint or penalty variable). Objective: total
-satisfaction, as a tiebreaker.
+points, max shifts, at least one top-N preference, one shift from each
+full-camp block, no overlaps, and back-to-back handling (hard constraint or
+penalty variable). Objective: total satisfaction, as a tiebreaker.
+
+Both phases build the block rows through `addFullCampBlockConstraints`, so the
+rule cannot drift between them.
 
 `weight(rank)` is `6 - rank` for ranks 1-5, and `1 / (rank - 4)` beyond that -
 small but strictly positive. Scoring a 7th choice identically to a shift the

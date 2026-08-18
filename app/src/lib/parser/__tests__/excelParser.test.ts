@@ -111,6 +111,107 @@ describe('parseExcelFile - Hours and legacy Points columns', () => {
   });
 });
 
+describe('parseExcelFile - full-camp blocks', () => {
+  const shiftBase = { Date: '2026-08-01', Role: 'Kitchen', StartTime: '9:00 AM', EndTime: '11:00 AM', Capacity: 1, Hours: 2 };
+
+  it('reads the Block column and leaves blank cells unblocked', () => {
+    const parsed = parseExcelFile(workbookOf(
+      [
+        { ShiftID: 1, ...shiftBase, Block: 'Cleanup' },
+        { ShiftID: 2, ...shiftBase, Block: '  Cleanup  ' },
+        { ShiftID: 3, ...shiftBase, Block: '' },
+        { ShiftID: 4, ...shiftBase }
+      ],
+      [{ Volunteer: 'Ana', 1: 1 }]
+    ));
+
+    expect(parsed.shifts.map(s => s.block)).toEqual(['Cleanup', 'Cleanup', undefined, undefined]);
+  });
+
+  it('accepts the FullCampBlock spelling too', () => {
+    const parsed = parseExcelFile(workbookOf(
+      [{ ShiftID: 1, ...shiftBase, FullCampBlock: 'Greeter' }],
+      [{ Volunteer: 'Ana', 1: 1 }]
+    ));
+
+    expect(parsed.shifts[0].block).toBe('Greeter');
+  });
+
+  it('leaves every shift unblocked when the column is absent', () => {
+    const parsed = parseExcelFile(workbookOf(
+      [{ ShiftID: 1, ...shiftBase }],
+      [{ Volunteer: 'Ana', 1: 1 }]
+    ));
+
+    expect(parsed.shifts[0].block).toBeUndefined();
+  });
+});
+
+describe('parseExcelFile - blank preference forms', () => {
+  it('names everyone who submitted nothing in a single warning', () => {
+    const parsed = parseExcelFile(workbookOf(
+      [{ ShiftID: 1, Date: '2026-08-01', Role: 'Kitchen', StartTime: '9:00 AM', EndTime: '11:00 AM', Capacity: 3, Hours: 2 }],
+      [{ Volunteer: 'Ana', 1: 1 }, { Volunteer: 'Ben' }, { Volunteer: 'Cleo' }]
+    ));
+
+    const blankFormWarnings = parsed.warnings.filter(w => /no preferences/i.test(w));
+    expect(blankFormWarnings).toHaveLength(1);
+    expect(blankFormWarnings[0]).toMatch(/Ben/);
+    expect(blankFormWarnings[0]).toMatch(/Cleo/);
+    expect(parsed.errors).toEqual([]);
+  });
+});
+
+describe('parseExcelFile - data that would corrupt the model', () => {
+  const shiftBase = { Date: '2026-08-01', Role: 'Kitchen', StartTime: '9:00 AM', EndTime: '11:00 AM', Capacity: 1, Hours: 2 };
+
+  it('rejects duplicate shift ids, including ones that only match after normalization', () => {
+    const parsed = parseExcelFile(workbookOf(
+      [{ ShiftID: 1, ...shiftBase }, { ShiftID: '001', ...shiftBase }],
+      [{ Volunteer: 'Ana', 1: 1 }]
+    ));
+
+    expect(parsed.errors.join(' ')).toMatch(/Duplicate ShiftID/);
+    expect(parsed.errors.join(' ')).toMatch(/"1" appears 2 times/);
+  });
+
+  it('accepts distinct ids without complaint', () => {
+    const parsed = parseExcelFile(workbookOf(
+      [{ ShiftID: 1, ...shiftBase }, { ShiftID: 2, ...shiftBase }],
+      [{ Volunteer: 'Ana', 1: 1 }]
+    ));
+
+    expect(parsed.errors).toEqual([]);
+  });
+
+  it('warns when block names differ only in capitalization', () => {
+    const parsed = parseExcelFile(workbookOf(
+      [
+        { ShiftID: 1, ...shiftBase, Block: 'Cleanup' },
+        { ShiftID: 2, ...shiftBase, Block: 'cleanup' }
+      ],
+      [{ Volunteer: 'Ana', 1: 1 }]
+    ));
+
+    const warning = parsed.warnings.find(w => /capitalization/.test(w));
+    expect(warning).toBeDefined();
+    expect(warning).toMatch(/"Cleanup"/);
+    expect(warning).toMatch(/"cleanup"/);
+  });
+
+  it('does not warn when a block name is spelled consistently', () => {
+    const parsed = parseExcelFile(workbookOf(
+      [
+        { ShiftID: 1, ...shiftBase, Block: 'Cleanup' },
+        { ShiftID: 2, ...shiftBase, Block: 'Cleanup' }
+      ],
+      [{ Volunteer: 'Ana', 1: 1 }]
+    ));
+
+    expect(parsed.warnings.filter(w => /capitalization/.test(w))).toEqual([]);
+  });
+});
+
 describe('parseExcelFile - shift ids', () => {
   it('treats "001", 1 and "1.0" as the same shift', () => {
     const buffer = workbookOf(

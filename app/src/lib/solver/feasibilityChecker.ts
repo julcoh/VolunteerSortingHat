@@ -1,4 +1,5 @@
 import type { Shift, Volunteer, Settings } from '../../types';
+import { summarizeFullCampBlocks, volunteersWithPreferences } from '../dataModel';
 
 /**
  * Bipartite matching to check if every volunteer can get at least one
@@ -119,10 +120,16 @@ function findAugmentingPath(
  * Returns 0 if even considering all preferences doesn't work.
  */
 export function detectMinimumGuarantee(
-  volunteers: Volunteer[],
+  allVolunteers: Volunteer[],
   shifts: Shift[]
 ): { level: number; unmatchedAt: Map<number, string[]> } {
   const unmatchedAt = new Map<number, string[]>();
+
+  // A guarantee is a promise about someone's own rankings, so people who
+  // submitted none are outside it. Counting them would leave them unmatched at
+  // every level and report "no guarantee possible" for the whole camp.
+  const volunteers = volunteersWithPreferences(allVolunteers);
+  if (volunteers.length === 0) return { level: 0, unmatchedAt };
 
   // Find the maximum rank anyone has in their preferences
   let maxPrefRank = 0;
@@ -200,6 +207,8 @@ export function detectOptimalSettings(
     };
   }
 
+  const fullCampBlocks = summarizeFullCampBlocks(shifts);
+
   // Calculate total available points
   const totalAvailablePoints = shifts.reduce((sum, s) => sum + s.points * s.capacity, 0);
   const numVolunteers = volunteers.length;
@@ -230,10 +239,19 @@ export function detectOptimalSettings(
   //
   // Instead, centre the band on the fair share and keep the same width, which
   // leaves the tight camps that already worked exactly as they were.
-  const recommendedMaxOver = 1.5;
+  const baseMaxOver = 1.5;
   const recommendedMinPoints = Math.max(
     0,
-    Math.floor((fairShare - recommendedMaxOver / 2) * 2) / 2  // round down to nearest 0.5
+    Math.floor((fairShare - baseMaxOver / 2) * 2) / 2  // round down to nearest 0.5
+  );
+
+  // Full-camp blocks put a floor under everyone's workload: one shift from
+  // each, whether they wanted it or not. If that floor pokes above the band,
+  // widen the band rather than recommending settings nothing can satisfy.
+  const mandatoryBlockHours = fullCampBlocks.reduce((sum, b) => sum + b.minHours, 0);
+  const recommendedMaxOver = Math.max(
+    baseMaxOver,
+    Math.ceil((mandatoryBlockHours - recommendedMinPoints) * 2) / 2
   );
   const minPointsMin = 0;
   const minPointsMax = Math.floor(fairShare);  // Theoretical max
@@ -248,13 +266,21 @@ export function detectOptimalSettings(
   const maxPointsPerPerson = recommendedMinPoints + recommendedMaxOver;
   const shiftsNeededForMax = Math.ceil(maxPointsPerPerson / minShiftPoints);
 
+  // Each full-camp block obliges everyone to take one of its shifts, so the
+  // cap can never sit below the number of blocks.
+  const numFullCampBlocks = fullCampBlocks.length;
+
   // Be generous - allow more shifts than strictly needed
   const recommendedMaxShifts = Math.max(
     Math.ceil(avgShiftsPerPerson) + 3,  // Average + generous buffer
     shiftsNeededForMax + 2,  // Extra buffer for flexibility
-    Math.ceil(shifts.length / numVolunteers) + 3  // Another perspective
+    Math.ceil(shifts.length / numVolunteers) + 3,  // Another perspective
+    numFullCampBlocks + 1
   );
-  const maxShiftsMin = Math.ceil(recommendedMinPoints / maxShiftPoints);  // Min needed to meet points
+  const maxShiftsMin = Math.max(
+    Math.ceil(recommendedMinPoints / maxShiftPoints),  // Min needed to meet points
+    numFullCampBlocks                                  // One shift per block, for everybody
+  );
   const maxShiftsMax = Math.min(shifts.length, Math.max(recommendedMaxShifts + 5, Math.ceil(avgShiftsPerPerson * 3)));
 
   // ===== GUARANTEE LEVEL =====
@@ -312,6 +338,47 @@ export function checkSettingsFeasibility(
       feasible: false,
       reason: `Not enough total points: ${totalAvailable.toFixed(1)} available, ${totalRequired.toFixed(1)} required`
     };
+  }
+
+  // Full-camp blocks commit everyone to one shift from each before any
+  // preference is considered, so they set a floor on both hours and shifts.
+  const blocks = summarizeFullCampBlocks(shifts);
+  if (blocks.length > 0) {
+    if (blocks.length > maxShifts) {
+      return {
+        feasible: false,
+        reason: `There are ${blocks.length} full-camp blocks, so everyone needs at least ${blocks.length} shifts - but the maximum is ${maxShifts} per person.`
+      };
+    }
+
+    // Hours already worked outside the tool lower someone's whole band, so the
+    // person with the most pre-assigned hours has the least room left for the
+    // shifts the blocks oblige them to take. Check against their ceiling, not
+    // the nominal one.
+    const mandatoryHours = blocks.reduce((sum, b) => sum + b.minHours, 0);
+    const tightest = volunteers.reduce((lowest, v) => {
+      const ceiling = Math.max(0, minPoints - v.preAssignedPoints) + maxOver;
+      return ceiling < lowest.ceiling ? { name: v.name, ceiling } : lowest;
+    }, { name: '', ceiling: Infinity });
+
+    if (mandatoryHours > tightest.ceiling + 0.001) {
+      const whose = tightest.ceiling < minPoints + maxOver
+        ? ` ${tightest.name} is capped at ${tightest.ceiling.toFixed(1)} because of their pre-assigned hours.`
+        : '';
+      return {
+        feasible: false,
+        reason: `The full-camp blocks commit everyone to at least ${mandatoryHours.toFixed(1)} hours, but these settings cap someone at ${tightest.ceiling.toFixed(1)}.${whose} Raise the maximum by at least ${(mandatoryHours - tightest.ceiling).toFixed(1)}.`
+      };
+    }
+
+    const undersized = blocks.filter(b => b.capacity < volunteers.length);
+    if (undersized.length > 0) {
+      const b = undersized[0];
+      return {
+        feasible: false,
+        reason: `Full-camp block "${b.name}" has only ${b.capacity} slot(s) but every one of the ${volunteers.length} volunteers must take a shift from it.`
+      };
+    }
   }
 
   // Every slot gets filled, so the average person ends up with exactly the fair

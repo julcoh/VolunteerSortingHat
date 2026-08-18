@@ -9,7 +9,7 @@ export function makeShift(
   date: string,
   startHour: number,
   endHour: number,
-  options: { capacity?: number; points?: number; role?: string } = {}
+  options: { capacity?: number; points?: number; role?: string; block?: string } = {}
 ): Shift {
   return {
     id,
@@ -18,7 +18,8 @@ export function makeShift(
     startTime: new Date(`${date}T${String(startHour).padStart(2, '0')}:00:00`),
     endTime: new Date(`${date}T${String(endHour).padStart(2, '0')}:00:00`),
     capacity: options.capacity ?? 1,
-    points: options.points ?? 1
+    points: options.points ?? 1,
+    block: options.block
   };
 }
 

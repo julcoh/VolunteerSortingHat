@@ -9,6 +9,14 @@ export interface Shift {
   capacity: number;
   points: number;
   jotformLabel?: string;
+  /**
+   * Full-camp block this shift belongs to, if any.
+   *
+   * Shifts sharing a block name form a group everyone must take at least one
+   * shift from - the "whole camp does a cleanup rotation" rule. Blank means
+   * the shift is ordinary and nobody is obliged to take it.
+   */
+  block?: string;
 }
 
 export interface Volunteer {
@@ -106,6 +114,7 @@ export interface SolverResult {
 export interface ShiftAssignment {
   shiftId: string;
   role: string;
+  block?: string;
   capacity: number;
   points: number;
   volunteers: string[];

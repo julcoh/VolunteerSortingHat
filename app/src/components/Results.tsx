@@ -1,5 +1,6 @@
 import { useState, useMemo } from 'react';
 import { useAppStore } from '../store/appStore';
+import { hasSubmittedPreferences } from '../lib/dataModel';
 import * as XLSX from 'xlsx';
 import type { jsPDF } from 'jspdf';
 
@@ -36,6 +37,9 @@ export function Results() {
   const volunteerRosters = getVolunteerRosters();
   const auditData = getAuditData();
 
+  const hasBlocks = shifts.some(s => s.block);
+  const volByName = useMemo(() => new Map(volunteers.map(v => [v.name, v])), [volunteers]);
+
   // Calculate summary stats
   const totalAssignments = solverResult?.assignments.length ?? 0;
   const shiftsFullyStaffed = shiftAssignments.filter(s => s.volunteers.length >= s.capacity).length;
@@ -49,7 +53,6 @@ export function Results() {
     if (!solverResult?.relaxation && !solverResult?.autoAdjustments) return [];
 
     const warnings: VolunteerWarning[] = [];
-    const volByName = new Map(volunteers.map(v => [v.name, v]));
     const guaranteeLowered = solverResult.autoAdjustments?.guaranteeLoweredTo !== undefined;
 
     for (const roster of volunteerRosters) {
@@ -69,7 +72,10 @@ export function Results() {
         .map(id => vol.preferences.get(id))
         .filter((r): r is number => r !== undefined);
       const bestRank = ranks.length > 0 ? Math.min(...ranks) : null;
-      const missedGuarantee = guaranteeLowered && settings.guaranteeLevel > 0 &&
+      // Someone who submitted no preferences was never covered by the
+      // guarantee, so they cannot have missed it.
+      const missedGuarantee = hasSubmittedPreferences(vol) &&
+        guaranteeLowered && settings.guaranteeLevel > 0 &&
         (bestRank === null || bestRank > settings.guaranteeLevel);
 
       if (belowMinPoints || aboveMaxPoints || aboveMaxShifts || missedGuarantee) {
@@ -90,7 +96,7 @@ export function Results() {
     }
 
     return warnings;
-  }, [solverResult, settings, volunteers, volunteerRosters]);
+  }, [solverResult, settings, volByName, volunteerRosters]);
 
   // Helper to get warning details for a volunteer
   const getWarningFor = (name: string): VolunteerWarning | undefined => {
@@ -119,7 +125,6 @@ export function Results() {
   const metrics = useMemo(() => {
     if (!solverResult || volunteerRosters.length === 0) return null;
 
-    const volByName = new Map(volunteers.map(v => [v.name, v]));
 
     // Per-volunteer satisfaction scores
     // Satisfaction = sum of (6 - rank) for each assigned shift where rank is 1-5
@@ -170,12 +175,20 @@ export function Results() {
         pctFromPrefs
       });
 
+      // Everything below measures how good a deal someone got against what
+      // they asked for. Someone who asked for nothing has no such measure -
+      // scoring them zero would drag every camp-wide average and the fairness
+      // index down for a result nobody is unhappy about.
+      if (!hasSubmittedPreferences(vol)) continue;
+
       totalSatisfaction += satisfaction;
       totalShiftsFromPrefs += shiftsFromPrefs;
       totalShiftsOutsidePrefs += shiftsOutsidePrefs;
       satisfactionScores.push(satisfaction);
       avgSatisfactionScores.push(avgSat);
     }
+
+    const volunteersWithoutPrefs = volunteers.filter(v => !hasSubmittedPreferences(v)).length;
 
     // Calculate overall stats
     const n = satisfactionScores.length;
@@ -252,9 +265,12 @@ export function Results() {
       avgPoints,
       minPoints,
       maxPoints,
-      volunteersMetMinimum
+      volunteersMetMinimum,
+      // People left out of the satisfaction figures above
+      volunteersWithoutPrefs,
+      volunteersScored: n
     };
-  }, [solverResult, volunteerRosters, auditData, volunteers, settings]);
+  }, [solverResult, volunteerRosters, auditData, volunteers, volByName, settings]);
 
   const rankCounts = [0, 0, 0, 0, 0];
   let volunteersWithTop3 = 0;
@@ -476,6 +492,7 @@ export function Results() {
       const row: Record<string, unknown> = {
         ShiftID: s.shiftId,
         Role: s.role,
+        Block: s.block ?? '',
         Capacity: s.capacity,
         Hours: s.points
       };
@@ -507,13 +524,15 @@ export function Results() {
     // ===== AUDIT SHEET =====
     const auditSheetData = auditData.map(a => {
       const volMetrics = metrics?.volunteerMetrics.get(a.volunteer);
+      const vol = volByName.get(a.volunteer);
+      const ranked = vol ? hasSubmittedPreferences(vol) : true;
       return {
         Volunteer: a.volunteer,
         TotalHours: a.totalPoints,
         NumShifts: a.numShifts,
-        Satisfaction: volMetrics?.satisfaction ?? 0,
-        'Avg/Shift': volMetrics?.avgSatisfaction.toFixed(2) ?? '-',
-        '% From Prefs': volMetrics ? `${volMetrics.pctFromPrefs.toFixed(0)}%` : '-',
+        Satisfaction: ranked ? volMetrics?.satisfaction ?? 0 : 'n/a (no preferences submitted)',
+        'Avg/Shift': ranked ? volMetrics?.avgSatisfaction.toFixed(2) ?? '-' : 'n/a',
+        '% From Prefs': ranked ? (volMetrics ? `${volMetrics.pctFromPrefs.toFixed(0)}%` : '-') : 'n/a',
         '#1 hits': a.rankHits[1] || 0,
         '#2 hits': a.rankHits[2] || 0,
         '#3 hits': a.rankHits[3] || 0,
@@ -884,6 +903,13 @@ export function Results() {
                   <div className="text-xs text-gray-400 dark:text-gray-500 mt-1">Lower = more fair</div>
                 </div>
               </div>
+              {metrics.volunteersWithoutPrefs > 0 && (
+                <p className="text-xs text-indigo-700 dark:text-indigo-300 mt-3">
+                  Measured across the {metrics.volunteersScored} volunteer(s) who submitted preferences.
+                  The {metrics.volunteersWithoutPrefs} who submitted none are excluded - they were
+                  placed wherever they fit best, so there is no preference to score them against.
+                </p>
+              )}
             </div>
           )}
 
@@ -1174,6 +1200,9 @@ export function Results() {
               <tr>
                 <th className="px-3 py-2 text-left border-b border-gray-200 dark:border-gray-600 text-gray-700 dark:text-gray-300">Shift ID</th>
                 <th className="px-3 py-2 text-left border-b border-gray-200 dark:border-gray-600 text-gray-700 dark:text-gray-300">Role</th>
+                {hasBlocks && (
+                  <th className="px-3 py-2 text-left border-b border-gray-200 dark:border-gray-600 text-gray-700 dark:text-gray-300">Block</th>
+                )}
                 <th className="px-3 py-2 text-center border-b border-gray-200 dark:border-gray-600 text-gray-700 dark:text-gray-300">Capacity</th>
                 <th className="px-3 py-2 text-center border-b border-gray-200 dark:border-gray-600 text-gray-700 dark:text-gray-300">Filled</th>
                 <th className="px-3 py-2 text-center border-b border-gray-200 dark:border-gray-600 text-gray-700 dark:text-gray-300">Hours</th>
@@ -1187,6 +1216,13 @@ export function Results() {
                 }`}>
                   <td className="px-3 py-2 border-b border-gray-200 dark:border-gray-700 font-mono text-gray-800 dark:text-gray-200">{s.shiftId}</td>
                   <td className="px-3 py-2 border-b border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-300">{s.role}</td>
+                  {hasBlocks && (
+                    <td className="px-3 py-2 border-b border-gray-200 dark:border-gray-700">
+                      {s.block
+                        ? <span className="px-2 py-0.5 rounded text-xs bg-purple-100 dark:bg-purple-900/40 text-purple-700 dark:text-purple-300">{s.block}</span>
+                        : <span className="text-gray-300 dark:text-gray-600">-</span>}
+                    </td>
+                  )}
                   <td className="px-3 py-2 border-b border-gray-200 dark:border-gray-700 text-center text-gray-700 dark:text-gray-300">{s.capacity}</td>
                   <td className="px-3 py-2 border-b border-gray-200 dark:border-gray-700 text-center">
                     <span className={s.volunteers.length < s.capacity ? 'text-yellow-600 dark:text-yellow-400 font-bold' : 'text-green-600 dark:text-green-400'}>
@@ -1284,6 +1320,12 @@ export function Results() {
                 const warning = getWarningFor(a.volunteer);
                 const hasWarning = !!warning;
                 const volMetrics = metrics?.volunteerMetrics.get(a.volunteer);
+                // A blank form scores zero on every shift. Printing that as a
+                // number reads as a terrible outcome; it is simply not a
+                // measurement that applies to them.
+                const ranked = volByName.get(a.volunteer)
+                  ? hasSubmittedPreferences(volByName.get(a.volunteer)!)
+                  : true;
                 return (
                 <tr key={a.volunteer} className={`hover:bg-gray-50 dark:hover:bg-gray-700 ${hasWarning ? 'bg-orange-50 dark:bg-orange-900/20' : ''}`}>
                   <td className="px-3 py-2 border-b border-gray-200 dark:border-gray-700 font-medium text-gray-800 dark:text-gray-200">
@@ -1300,21 +1342,25 @@ export function Results() {
                   </td>
                   {/* Fairness metrics columns */}
                   <td className="px-3 py-2 border-b border-gray-200 dark:border-gray-700 text-center bg-indigo-50/50 dark:bg-indigo-900/20 border-l border-indigo-100 dark:border-indigo-800 font-medium text-gray-800 dark:text-gray-200">
-                    {volMetrics?.satisfaction ?? '-'}
+                    {!ranked
+                      ? <span className="text-gray-400 dark:text-gray-500" title="No preferences submitted">n/a</span>
+                      : volMetrics?.satisfaction ?? '-'}
                   </td>
                   <td className={`px-3 py-2 border-b border-gray-200 dark:border-gray-700 text-center bg-indigo-50/50 dark:bg-indigo-900/20 font-medium ${
+                    !ranked ? 'text-gray-400 dark:text-gray-500' :
                     volMetrics && volMetrics.avgSatisfaction >= 3 ? 'text-green-600 dark:text-green-400' :
                     volMetrics && volMetrics.avgSatisfaction >= 2 ? 'text-blue-600 dark:text-blue-400' :
                     volMetrics && volMetrics.avgSatisfaction >= 1 ? 'text-yellow-600 dark:text-yellow-400' : 'text-red-600 dark:text-red-400'
                   }`}>
-                    {volMetrics?.avgSatisfaction.toFixed(2) ?? '-'}
+                    {!ranked ? 'n/a' : volMetrics?.avgSatisfaction.toFixed(2) ?? '-'}
                   </td>
                   <td className={`px-3 py-2 border-b border-gray-200 dark:border-gray-700 text-center bg-indigo-50/50 dark:bg-indigo-900/20 border-r border-indigo-100 dark:border-indigo-800 ${
+                    !ranked ? 'text-gray-400 dark:text-gray-500' :
                     volMetrics && volMetrics.pctFromPrefs === 100 ? 'text-green-600 dark:text-green-400' :
                     volMetrics && volMetrics.pctFromPrefs >= 75 ? 'text-blue-600 dark:text-blue-400' :
                     volMetrics && volMetrics.pctFromPrefs >= 50 ? 'text-yellow-600 dark:text-yellow-400' : 'text-red-600 dark:text-red-400'
                   }`}>
-                    {volMetrics ? `${volMetrics.pctFromPrefs.toFixed(0)}%` : '-'}
+                    {!ranked ? 'n/a' : volMetrics ? `${volMetrics.pctFromPrefs.toFixed(0)}%` : '-'}
                   </td>
                   <td className="px-3 py-2 border-b border-gray-200 dark:border-gray-700 text-center text-gray-700 dark:text-gray-300">{a.rankHits[1] || 0}</td>
                   <td className="px-3 py-2 border-b border-gray-200 dark:border-gray-700 text-center text-gray-700 dark:text-gray-300">{a.rankHits[2] || 0}</td>

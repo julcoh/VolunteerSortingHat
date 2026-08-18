@@ -210,6 +210,14 @@ export function FileUpload() {
               7th choice still counts for something - better than a shift you never asked for.
             </p>
             <p>
+              <strong>Full-camp blocks.</strong> Some jobs everyone has to pitch in on - a cleanup
+              rotation, a greeter roster. Name a group of shifts as a block in the Shifts sheet and
+              every volunteer is guaranteed at least one shift from it, on top of whatever else
+              they are assigned. You can have as many separate blocks as you like. If a block has
+              more slots than the camp has people, some people take two - the Review page tells you
+              before you run it.
+            </p>
+            <p>
               <strong>If it can't be done:</strong> when there is genuinely no way to staff every
               shift within your settings, the tool loosens them - first the workload range, then
               the preference guarantee - rather than leaving you with nothing. It always tells you
@@ -225,6 +233,13 @@ export function FileUpload() {
           <div className="space-y-4">
             <p>
               Upload an Excel file (.xlsx) with two sheets named <strong>Shifts</strong> and <strong>Prefs</strong>.
+            </p>
+
+            <p className="bg-purple-50 dark:bg-purple-900/30 border border-purple-200 dark:border-purple-800 rounded p-3">
+              <strong>Full-camp blocks:</strong> put a name in the optional <strong>Block</strong>{' '}
+              column to mark a group of shifts everyone must take one of. All the shifts sharing a
+              block name form one block, and you can have as many blocks as you need - just give
+              each one a different name.
             </p>
 
             <p className="bg-blue-50 dark:bg-blue-900/30 border border-blue-200 dark:border-blue-800 rounded p-3">
@@ -256,7 +271,8 @@ export function FileUpload() {
                   <tr><td className="px-2 py-1 border-b border-gray-200 dark:border-gray-600">StartTime</td><td className="px-2 py-1 border-b border-gray-200 dark:border-gray-600">When shift starts</td><td className="px-2 py-1 border-b border-gray-200 dark:border-gray-600">9:00 AM</td></tr>
                   <tr><td className="px-2 py-1 border-b border-gray-200 dark:border-gray-600">EndTime</td><td className="px-2 py-1 border-b border-gray-200 dark:border-gray-600">When shift ends</td><td className="px-2 py-1 border-b border-gray-200 dark:border-gray-600">1:00 PM</td></tr>
                   <tr><td className="px-2 py-1 border-b border-gray-200 dark:border-gray-600">Capacity</td><td className="px-2 py-1 border-b border-gray-200 dark:border-gray-600">People needed</td><td className="px-2 py-1 border-b border-gray-200 dark:border-gray-600">3</td></tr>
-                  <tr><td className="px-2 py-1">Hours</td><td className="px-2 py-1">How much this shift counts toward someone's total</td><td className="px-2 py-1">2</td></tr>
+                  <tr><td className="px-2 py-1 border-b border-gray-200 dark:border-gray-600">Hours</td><td className="px-2 py-1 border-b border-gray-200 dark:border-gray-600">How much this shift counts toward someone's total</td><td className="px-2 py-1 border-b border-gray-200 dark:border-gray-600">2</td></tr>
+                  <tr><td className="px-2 py-1">Block</td><td className="px-2 py-1"><em>Optional.</em> Name of a full-camp block. Everyone takes at least one shift from each block. Leave blank for ordinary shifts</td><td className="px-2 py-1">Cleanup</td></tr>
                 </tbody>
               </table>
             </div>
@@ -281,6 +297,14 @@ export function FileUpload() {
             <p className="text-gray-500 dark:text-gray-400 text-xs">
               Tip: Each volunteer typically ranks their top 5 preferred shifts (1 being most preferred).
               Leave cells blank for shifts they have no preference about.
+            </p>
+
+            <p className="bg-blue-50 dark:bg-blue-900/30 border border-blue-200 dark:border-blue-800 rounded p-3">
+              <strong>Someone never sent their preferences in?</strong> Add their name with every
+              ranking left blank. They still work their share and still count toward full-camp
+              blocks - the tool simply places them wherever they make the schedule work best for
+              everyone else. They are left out of the satisfaction scores, since there is nothing
+              to score them against.
             </p>
           </div>
         </CollapsibleSection>

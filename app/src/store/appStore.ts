@@ -208,6 +208,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     return shifts.map(s => ({
       shiftId: s.id,
       role: s.role,
+      block: s.block,
       capacity: s.capacity,
       points: s.points,
       volunteers: assignmentMap.get(s.id) || []

@@ -13,6 +13,9 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@fontsource-variable/bricolage-grotesque": "^6.0.2",
+    "@fontsource-variable/figtree": "^6.0.0",
+    "fflate": "^0.8.4",
     "highs": "^1.15.2",
     "jspdf": "^4.0.0",
     "jspdf-autotable": "^5.0.7",
@@ -38,6 +41,6 @@
     "typescript": "~5.9.3",
     "typescript-eslint": "^8.46.4",
     "vite": "^7.2.4",
-    "vitest": "^3.2.7"
+    "vitest": "^5.1.2"
   }
 }

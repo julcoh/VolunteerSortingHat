@@ -177,7 +177,7 @@ describe('convertSignups', () => {
     const result = convertSignups(shifts, true, signupCsv('Name,#1 Shift Preference\nAna,"Tuesday: Kitchen"\n'));
 
     expect(result.sharedLabels).toEqual(['Tuesday: Kitchen']);
-    expect(result.warnings.join(' ')).toMatch(/cover more than one shift/);
+    expect(result.warnings.join(' ')).toMatch(/covers more than one shift/);
 
     const ana = parseExcelFile(result.workbook).volunteers[0];
     expect(ana.preferences.get('1')).toBe(1);
@@ -239,6 +239,50 @@ describe('convertSignups', () => {
       'Who,#1 Shift Preference\nAna,"Tuesday: Kitchen"\n'
     ));
 
-    expect(result.errors.join(' ')).toMatch(/needs a "Name" column/);
+    expect(result.errors.join(' ')).toMatch(/need a "Name" column/);
+  });
+
+  it('reads the columns it is told to, in the order given', () => {
+    const file = signupCsv('Who,Favourite,Backup\nAna,"Tuesday: Kitchen","Wednesday: Bar"\n');
+    const result = convertSignups(THREE_SHIFTS, true, file, { nameColumn: 'Who', choiceColumns: ['Backup', 'Favourite'] });
+
+    expect(result.errors).toEqual([]);
+    const ana = parseExcelFile(result.workbook).volunteers[0];
+    expect(ana.preferences.get('2')).toBe(1);
+    expect(ana.preferences.get('1')).toBe(2);
+  });
+
+  it('finds the choice columns by their answers when headings do not help', () => {
+    const result = convertSignups(THREE_SHIFTS, true, signupCsv(
+      'Timestamp,Name,Shirt size,Favourite,Backup\n1/1/26,Ana,M,"Tuesday: Kitchen","Wednesday: Bar"\n'
+    ));
+    expect(result.columns).toMatchObject({ name: 'Name', choices: ['Favourite', 'Backup'] });
+    expect(result.unmatched).toEqual([]);
+  });
+
+  it('accepts an answer matched to a shift by hand', () => {
+    const file = signupCsv('Name,Choice 1\nAna,"Weds bar"\n');
+    expect(convertSignups(THREE_SHIFTS, true, file).unmatched).toHaveLength(1);
+
+    const fixed = convertSignups(THREE_SHIFTS, true, file, { matches: { [normalizeLabel('Weds bar')]: '2' } });
+    expect(fixed.unmatched).toEqual([]);
+    expect(parseExcelFile(fixed.workbook).volunteers[0].preferences.get('2')).toBe(1);
+  });
+
+  it('matches real date cells by how the sheet shows them, and reads answers from a spreadsheet', () => {
+    const book = (name: string, rows: Record<string, unknown>[]) => {
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows, { dateNF: 'yyyy-mm-dd' }), name);
+      return XLSX.write(wb, { bookType: 'xlsx', type: 'array' }) as ArrayBuffer;
+    };
+    const result = convertSignups(
+      book('Shifts', [{ ShiftID: 1, Date: new Date(2026, 8, 1), Role: 'Bar', StartTime: '8:00 AM', EndTime: '9:00 AM', Capacity: 1, Hours: 1 }]),
+      false,
+      book('Form Responses 1', [{ Name: 'Ana', 'Choice 1': '2026-09-01: Bar' }]),
+      { signupIsCsv: false }
+    );
+    expect(result.errors).toEqual([]);
+    expect(result.unmatched).toEqual([]);
+    expect(parseExcelFile(result.workbook).shifts[0].startTime).toEqual(new Date(2026, 8, 1, 8));
   });
 });

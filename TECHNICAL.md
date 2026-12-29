@@ -179,7 +179,21 @@ npm run bench --prefix stress-test             # A representative few
 npm run bench --prefix stress-test -- --all    # All 51
 ```
 
-BENCHMARK_PLACEHOLDER
+The three steps against the two-phase optimizer they replaced, over all 51:
+
+| | Before | Now |
+|---|---|---|
+| Solved, with every slot filled | 51 | 51 |
+| Lowest average score anyone gets, mean over events | 2.23 | 2.23 |
+| Events where that score rose / fell | | 6 / 0 |
+| People who got their first choice, mean | 85.8% | 83.6% |
+| People who got one of their top three | 100% | 100% |
+| Time, median / longest | 5.2 s / 83 s | 6.3 s / 59 s |
+
+The few points of first choices pay for avoiding back-to-back shifts, which the
+old second phase ignored. Three events hit a time limit. Results are in
+`benchmark-results/rebuild-full.md`; the times now were measured with four runs
+in parallel.
 
 ## Security and deployment
 

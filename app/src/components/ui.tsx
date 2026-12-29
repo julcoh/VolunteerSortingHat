@@ -138,7 +138,7 @@ export function Dialog({ title, onClose, children, wide = false }: {
       aria-labelledby={titleId}
       onCancel={e => { e.preventDefault(); onClose(); }}
       onClick={e => { if (e.target === ref.current) onClose(); }}
-      className={`m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] overflow-hidden rounded-2xl bg-paper p-0 text-ink ${wide ? 'max-w-2xl' : 'max-w-md'}`}
+      className={`m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] overflow-hidden rounded-2xl border border-line bg-paper p-0 text-ink ${wide ? 'max-w-2xl' : 'max-w-md'}`}
     >
       <div className="flex max-h-[calc(100dvh-2rem)] flex-col">
         <div className="flex items-center justify-between gap-4 pt-3 pr-3 pl-5">

@@ -35,14 +35,12 @@ function Steps() {
               disabled={step === 'solving' || !canOpen(page.step)}
               aria-current={i === current ? 'step' : undefined}
               onClick={() => setStep(page.step)}
-              className={`flex min-h-11 items-center gap-2 rounded-lg px-3 font-semibold text-band-ink ${
-                i === current ? 'underline decoration-3 underline-offset-6' : 'enabled:hover:underline'
-              }`}
+              className="group flex min-h-11 items-center gap-2 rounded-lg px-2 font-semibold text-band-ink sm:px-3"
             >
               <span aria-hidden className={`flex size-6 items-center justify-center rounded-full border-2 border-current text-sm ${i === current ? 'bg-action text-on-action' : ''}`}>
                 {i < current ? <Check className="size-4" strokeWidth={3} /> : i + 1}
               </span>
-              {page.label}
+              <span className={i === current ? 'underline decoration-3 underline-offset-6' : 'group-enabled:group-hover:underline'}>{page.label}</span>
             </button>
           </li>
         ))}

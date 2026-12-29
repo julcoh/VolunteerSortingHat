@@ -32,11 +32,10 @@
   --color-bad-soft: light-dark(#fde8e4, #48232e);
   --color-bar: light-dark(#12897b, #45b8a8);
 
-  /* The hat itself looks the same day and night. */
-  --color-hat: #23264d;
+  /* The hat lightens at night, or it would vanish into the header. */
+  --color-hat: light-dark(#23264d, #6c72c4);
+  --color-hat-shine: light-dark(#565b9a, #a9aef0);
   --color-marigold: #ffc83d;
-  --color-tomato: #e8492f;
-  --color-teal: #0b7a6f;
 }
 
 :root { color-scheme: light dark; }

@@ -1,6 +1,6 @@
 import type { Settings, Shift, Volunteer } from '../types';
 import { blockRuleFor, canWork, getBlocks, hasSubmittedPreferences, hoursBand } from './dataModel';
-import { formatHours, formatTimeRange } from './dates';
+import { formatHours, formatTimeRange, shiftDay } from './dates';
 import { checkSettingsFeasibility } from './solver/feasibilityChecker';
 
 export interface InputIssue {
@@ -22,7 +22,7 @@ export function checkInput(shifts: Shift[], volunteers: Volunteer[], settings: S
     if (details.length > 0) issues.push({ severity, title, details });
   };
   const shiftIds = new Set(shifts.map(s => s.id));
-  const label = (s: Shift) => `${s.id} ${s.role}`.trim();
+  const label = (s: Shift) => `${s.role || 'Shift'} (${s.id}), ${shiftDay(s)}`;
   const hoursLong = (s: Shift) => (s.endTime.getTime() - s.startTime.getTime()) / 3600000;
 
   // ---- things that would give a wrong or impossible schedule ----

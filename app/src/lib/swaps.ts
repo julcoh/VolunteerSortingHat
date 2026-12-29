@@ -13,13 +13,15 @@ export interface SwapSuggestion {
 }
 
 /**
- * One-for-one swaps that leave someone better off without breaking anything.
+ * One-for-one swaps of this shift that leave someone better off without
+ * breaking anything.
  *
  * Swaps the other person also gains from come first, then those that cost them
  * least. Anything that would add a problem to the schedule is left out.
  */
 export function suggestSwaps(
   name: string,
+  shiftId: string,
   shifts: Shift[],
   volunteers: Volunteer[],
   settings: Settings,
@@ -30,7 +32,7 @@ export function suggestSwaps(
   if (!person) return [];
   const byName = new Map(volunteers.map(v => [v.name, v]));
   const worth = (v: Volunteer, id: string) => getSatisfactionWeight(rankOf(v, id));
-  const mine = assignments.filter(a => a.volunteerName === name);
+  const mine = assignments.filter(a => a.volunteerName === name && a.shiftId === shiftId);
   const has = new Set(assignments.map(a => `${a.volunteerName}\n${a.shiftId}`));
 
   const options = mine.flatMap(give => assignments.flatMap((take): SwapSuggestion[] => {
@@ -38,8 +40,10 @@ export function suggestSwaps(
     if (!other || other === person || take.shiftId === give.shiftId) return [];
     if (has.has(`${name}\n${take.shiftId}`) || has.has(`${other.name}\n${give.shiftId}`)) return [];
     const gain = worth(person, take.shiftId) - worth(person, give.shiftId);
-    if (gain <= 0) return [];
-    return [{ give, take, gain, otherGain: worth(other, give.shiftId) - worth(other, take.shiftId) }];
+    const otherGain = worth(other, give.shiftId) - worth(other, take.shiftId);
+    // Making one person happy at the same cost to another is not worth asking for.
+    if (gain <= 0 || gain + otherGain <= 0) return [];
+    return [{ give, take, gain, otherGain }];
   }));
   options.sort((a, b) => Math.min(0, b.otherGain) - Math.min(0, a.otherGain) || b.gain + b.otherGain - a.gain - a.otherGain);
 

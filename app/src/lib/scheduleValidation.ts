@@ -47,6 +47,11 @@ const BLOCKER_TEXT: Record<WorkBlocker, string> = {
   'missing-skill': 'does not have the skills it needs'
 };
 
+/** "Kitchen (12)": the name people know, and the ID that tells two apart. */
+function label(shift: Shift): string {
+  return shift.role ? `${shift.role} (${shift.id})` : `Shift ${shift.id}`;
+}
+
 export function validateSchedule(input: ValidationInput): ScheduleIssue[] {
   const { shifts, volunteers, settings, assignments } = input;
   const issues: ScheduleIssue[] = [];
@@ -68,14 +73,14 @@ export function validateSchedule(input: ValidationInput): ScheduleIssue[] {
       issues.push({
         severity: 'error',
         category: 'Understaffed shift',
-        message: `${shift.id} (${shift.role}) has ${assigned.length} of ${shift.capacity} slot(s) filled.`,
+        message: `${label(shift)} has ${assigned.length} of ${shift.capacity} slots filled.`,
         shiftId: shift.id
       });
     } else if (assigned.length > shift.capacity) {
       issues.push({
         severity: 'error',
         category: 'Overstaffed shift',
-        message: `${shift.id} (${shift.role}) has ${assigned.length} people in ${shift.capacity} slot(s).`,
+        message: `${label(shift)} has ${assigned.length} people for ${shift.capacity} ${shift.capacity === 1 ? 'slot' : 'slots'}.`,
         shiftId: shift.id
       });
     }
@@ -87,7 +92,7 @@ export function validateSchedule(input: ValidationInput): ScheduleIssue[] {
         issues.push({
           severity: 'error',
           category: 'Duplicate assignment',
-          message: `${name} is on ${shift.id} more than once.`,
+          message: `${name} is on ${label(shift)} more than once.`,
           volunteer: name,
           shiftId: shift.id
         });
@@ -120,7 +125,7 @@ export function validateSchedule(input: ValidationInput): ScheduleIssue[] {
           issues.push({
             severity: 'error',
             category: 'Double-booked',
-            message: `${volunteer.name} is on ${assigned[i].id} and ${assigned[j].id} at the same time.`,
+            message: `${volunteer.name} is on ${label(assigned[i])} and ${label(assigned[j])} at the same time.`,
             volunteer: volunteer.name,
             shiftId: assigned[i].id
           });
@@ -134,7 +139,7 @@ export function validateSchedule(input: ValidationInput): ScheduleIssue[] {
       issues.push({
         severity: 'error',
         category: 'Cannot work this shift',
-        message: `${volunteer.name} is on ${shift.id} (${shift.role}) but ${BLOCKER_TEXT[blocker]}.`,
+        message: `${volunteer.name} is on ${label(shift)} but ${BLOCKER_TEXT[blocker]}.`,
         volunteer: volunteer.name,
         shiftId: shift.id
       });
@@ -147,7 +152,7 @@ export function validateSchedule(input: ValidationInput): ScheduleIssue[] {
           issues.push({
             severity: 'warning',
             category: 'Back-to-back shifts',
-            message: `${volunteer.name} goes from ${first.id} straight into ${second.id}.`,
+            message: `${volunteer.name} goes straight from ${label(first)} to ${label(second)}.`,
             volunteer: volunteer.name,
             shiftId: second.id
           });

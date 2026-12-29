@@ -42,13 +42,13 @@ describe('suggestSwaps', () => {
   const assignments = [{ volunteerName: 'Ana', shiftId: '1' }, { volunteerName: 'Ben', shiftId: '2' }];
 
   it('finds a trade both sides gain from', () => {
-    const [best] = suggestSwaps('Ana', shifts.slice(0, 2), [ana, ben], settings, assignments);
+    const [best] = suggestSwaps('Ana', '1', shifts.slice(0, 2), [ana, ben], settings, assignments);
     expect(best).toMatchObject({ gain: 5, otherGain: 5, take: { volunteerName: 'Ben', shiftId: '2' } });
   });
 
   it('never suggests something the other person cannot do', () => {
     const away = { ...ben, unavailable: new Set(['1']) };
-    expect(suggestSwaps('Ana', shifts.slice(0, 2), [ana, away], settings, assignments)).toEqual([]);
+    expect(suggestSwaps('Ana', '1', shifts.slice(0, 2), [ana, away], settings, assignments)).toEqual([]);
   });
 });
 

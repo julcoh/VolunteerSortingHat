@@ -57,8 +57,8 @@ export function PersonDialog({ schedule, name, shiftId, onClose, onDone }: {
   const person = byName.get(name);
   const shift = shifts.find(s => s.id === shiftId);
   const swaps = useMemo(
-    () => suggestSwaps(name, shifts, volunteers, settings, assignments),
-    [name, shifts, volunteers, settings, assignments]
+    () => suggestSwaps(name, shiftId, shifts, volunteers, settings, assignments),
+    [name, shiftId, shifts, volunteers, settings, assignments]
   );
   if (!shift || !person) return null;
 
@@ -87,17 +87,16 @@ export function PersonDialog({ schedule, name, shiftId, onClose, onDone }: {
 
       {swaps.length > 0 && (
         <section className="mt-6">
-          <h3 className="text-lg font-bold">Swaps that suit {name}</h3>
+          <h3 className="text-lg font-bold">Swap for</h3>
           <Options label="Swaps">
             {swaps.map(swap => {
-              const give = shifts.find(s => s.id === swap.give.shiftId)!;
               const take = shifts.find(s => s.id === swap.take.shiftId)!;
               const other = swap.take.volunteerName;
               return (
                 <Option
-                  key={`${give.id}-${take.id}-${other}`}
-                  title={`${nameOf(take)}, from ${other}`}
-                  detail={`${when(take)}. ${other} takes ${nameOf(give)}: their ${choiceLabel(byName.get(other), give.id).toLowerCase()}, now ${choiceLabel(byName.get(other), take.id).toLowerCase()}`}
+                  key={`${take.id}-${other}`}
+                  title={`${other}’s ${nameOf(take)}`}
+                  detail={`${when(take)}. For ${other}: ${choiceLabel(byName.get(other), take.id).toLowerCase()} becomes ${choiceLabel(byName.get(other), shiftId).toLowerCase()}`}
                   badge={<RankChip rank={rankParts(schedule, name, take.id).rank}><ArrowLeftRight aria-hidden className="mr-1 inline size-4" />{rankParts(schedule, name, take.id).rankText}</RankChip>}
                   problems={[]}
                   onPick={() => onDone(`Swapped ${name} and ${other}`, () => swapAssignments(swap.give, swap.take))}

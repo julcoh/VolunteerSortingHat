@@ -20,12 +20,6 @@ export interface ScenarioConfig {
   preAssignedPercent: number;  // % of volunteers with pre-assigned points
   preferenceCorrelation: 'random' | 'popular_shifts' | 'avoid_morning';
   forbidBackToBack: boolean;
-  /**
-   * Whether the hard-fill phase may relax points/shift limits to fill every
-   * slot. Defaults to false, matching the app's own default. Set RELAX=1 to
-   * force it on for every scenario (useful for comparing runs).
-   */
-  allowRelaxation?: boolean;
   description: string;
 }
 

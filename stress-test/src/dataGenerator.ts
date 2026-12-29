@@ -241,13 +241,13 @@ export function generateTestData(
     backToBackGap: 2,
     guaranteeLevel,
     // Mirrors the app's default (off) unless the scenario or RELAX=1 says otherwise.
-    allowRelaxation: process.env.RELAX === '1' || config.allowRelaxation === true,
     // The app fills these in from auto-detection; the harness sets its own
     // parameters directly, so they just mirror the chosen values.
     detectedGuarantee: guaranteeLevel,
     detectedMinPoints: { min: 0, max: minPoints * 2, recommended: minPoints },
     detectedMaxOver: { min: 0, max: maxOver * 2, recommended: maxOver },
     detectedMaxShifts: { min: 1, max: maxShifts * 2, recommended: maxShifts },
+    blockRules: {},
     seed
   };
 

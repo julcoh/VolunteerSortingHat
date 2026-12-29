@@ -69,7 +69,7 @@ export async function buildDailyRoster(shifts: Shift[], assignments: Assignment[
         const count = Math.max(1, row.cells[2].text.length);
         const step = (cell.height - 5) / count;
         doc.setDrawColor(...INK);
-        for (let i = 0; i < count; i++) doc.rect(cell.x + cell.width / 2 - 1.5, cell.y + 2.5 + step * i + step / 2 - 1.5, 3, 3);
+        for (let i = 0; i < count; i++) doc.rect(cell.x + cell.width / 2 - 1.3, cell.y + 2.5 + step * i + step / 2 - 1.3, 2.6, 2.6);
       }
     });
   });

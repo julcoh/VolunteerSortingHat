@@ -101,7 +101,7 @@ describe('checkSettingsFeasibility', () => {
   it('rejects a minimum that exceeds the points available', () => {
     const check = checkSettingsFeasibility(volunteers, shifts, { minPoints: 10, maxShifts: 2 });
     expect(check.feasible).toBe(false);
-    expect(check.reason).toMatch(/not enough total points/i);
+    expect(check.reason).toMatch(/add up to 4.0 hours/i);
   });
 
   it('rejects a band whose ceiling sits below the fair share', () => {
@@ -127,6 +127,6 @@ describe('checkSettingsFeasibility', () => {
     ];
     const check = checkSettingsFeasibility(volunteers, fourShifts, { minPoints: 4, maxShifts: 1 });
     expect(check.feasible).toBe(false);
-    expect(check.reason).toMatch(/max shifts/i);
+    expect(check.reason).toMatch(/too few to reach/i);
   });
 });

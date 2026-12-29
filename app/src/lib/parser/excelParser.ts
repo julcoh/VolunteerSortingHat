@@ -1,321 +1,419 @@
 import * as XLSX from 'xlsx';
-import type { Shift, Volunteer, Settings, ParsedData } from '../../types';
+import type { Shift, Volunteer, ParsedData } from '../../types';
+import { defaultSettings } from '../defaultSettings';
+import { addDays, atMinutes, parseClock, parseDay, placeholderDay, usesDayFirst } from '../dates';
+import { canWork } from '../dataModel';
 
 /**
  * Column names the app understands.
  *
- * The workload column is called "Hours" as of v0.2.008. Files written for
- * earlier versions call it "Points", and volunteers' pre-worked column
- * "PreAssignedPoints" - both are still accepted so last year's spreadsheets
- * keep working without being edited.
+ * Headers are compared with case, spaces and punctuation removed, so
+ * "Shift ID", "shift_id" and "ShiftID" are the same column. The workload column
+ * was called "Points" before v0.2.008; those files still load.
  */
-const HOURS_COLUMNS = ['Hours', 'Points'] as const;
-const PRE_ASSIGNED_COLUMNS = ['PreAssignedHours', 'PreAssignedPoints', 'MinPoints'] as const;
+const COLUMNS = {
+  id: ['ShiftID', 'ID'],
+  date: ['Date', 'Day'],
+  role: ['Role', 'Job', 'Shift', 'ShiftName'],
+  start: ['StartTime', 'Start'],
+  end: ['EndTime', 'End', 'FinishTime'],
+  capacity: ['Capacity', 'People', 'Slots'],
+  hours: ['Hours', 'Points'],
+  block: ['Block', 'FullCampBlock'],
+  limit: ['MaxPerPerson', 'Limit', 'MaxPerVolunteer'],
+  requires: ['Requires', 'RequiredSkills', 'Skill', 'Qualification'],
+  formLabel: ['FormLabel', 'JotformLabel', 'Label'],
 
-/**
- * Column naming the full-camp block a shift belongs to. Optional - a file
- * without it behaves exactly as before.
- */
-const BLOCK_COLUMNS = ['Block', 'FullCampBlock'] as const;
+  volunteer: ['Volunteer', 'Name', 'FullName'],
+  preAssigned: ['PreAssignedHours', 'PreAssignedPoints', 'MinPoints'],
+  skills: ['Skills', 'Qualifications'],
+  arrives: ['Arrives', 'Arrival', 'AvailableFrom'],
+  leaves: ['Leaves', 'Departure', 'AvailableUntil']
+} as const;
 
-/**
- * Optional column capping how many shifts from this shift's group one person
- * may take - "everyone gets at most one dinner shift". The group is the Block
- * name if there is one, otherwise the Role, so the same value is repeated on
- * every row of the group.
- */
-const LIMIT_COLUMNS = ['MaxPerPerson', 'Limit', 'MaxPerVolunteer'] as const;
+type ColumnKey = keyof typeof COLUMNS;
 
-/** First of `names` that the row actually has a value for. */
-function firstPresent(row: Record<string, unknown>, names: readonly string[]): unknown {
+const PEOPLE_COLUMNS: ColumnKey[] = ['volunteer', 'preAssigned', 'skills', 'arrives', 'leaves'];
+const SHIFT_SHEETS = ['shifts', 'shift'];
+const PREF_SHEETS = ['prefs', 'preferences', 'volunteers', 'people'];
+
+/** What people type in a preference cell to mean "I can't do this one". */
+const CANNOT = /^(x|n|no|unavailable|can'?t|cannot|away)$/i;
+
+function headerKey(header: unknown): string {
+  return String(header ?? '').toLowerCase().replace(/[^a-z0-9]/g, '');
+}
+
+const normalizedNames = new Map<ColumnKey, string[]>(
+  (Object.keys(COLUMNS) as ColumnKey[]).map(key => [key, COLUMNS[key].map(headerKey)])
+);
+
+function isBlank(value: unknown): boolean {
+  return value === undefined || value === null || String(value).trim() === '';
+}
+
+/** A row that can be read by column meaning rather than exact header. */
+class Row {
+  private values = new Map<string, unknown>();
+  private raw: Record<string, unknown>;
+
+  constructor(raw: Record<string, unknown>) {
+    this.raw = raw;
+    for (const [header, value] of Object.entries(raw)) {
+      const key = headerKey(header);
+      if (!this.values.has(key) || isBlank(this.values.get(key))) this.values.set(key, value);
+    }
+  }
+
+  /** First of the accepted column names this row has a value for. */
+  get(column: ColumnKey): unknown {
+    for (const name of normalizedNames.get(column)!) {
+      const value = this.values.get(name);
+      if (!isBlank(value)) return value;
+    }
+    return undefined;
+  }
+
+  text(column: ColumnKey): string {
+    const value = this.get(column);
+    return value === undefined ? '' : String(value).trim();
+  }
+
+  cell(header: string): unknown {
+    return this.raw[header];
+  }
+}
+
+/** Remove trailing .0 and leading zeros so "001", 1 and "1.0" are one shift. */
+export function normalizeShiftId(value: unknown): string {
+  if (value === null || value === undefined) return '';
+  const text = String(value).trim();
+  return /^\d+(\.0+)?$/.test(text) ? String(parseInt(text, 10)) : text;
+}
+
+function splitList(text: string): string[] {
+  return text.split(/[,;]/).map(s => s.trim()).filter(Boolean);
+}
+
+function findSheet(workbook: XLSX.WorkBook, names: string[]): XLSX.WorkSheet | undefined {
   for (const name of names) {
-    const value = row[name];
-    if (value !== undefined && value !== null && value !== '') return value;
+    const match = workbook.SheetNames.find(n => headerKey(n) === name);
+    if (match) return workbook.Sheets[match];
   }
   return undefined;
 }
 
-// Normalize ShiftID: remove trailing .0, convert to string
-function normalizeShiftId(val: unknown): string {
-  if (val === null || val === undefined) return '';
-  const s = String(val).trim();
-  // If it looks like "123.0" or "123.00", strip the decimal part
-  if (/^\d+(\.0+)?$/.test(s)) {
-    return String(parseInt(s, 10));
-  }
-  return s;
+function listed(items: string[], limit = 8): string {
+  const shown = items.slice(0, limit).join(', ');
+  return items.length > limit ? `${shown} and ${items.length - limit} more` : shown;
 }
 
-// Parse Excel time value to Date
-function parseExcelDateTime(dateVal: unknown): Date | null {
-  if (dateVal === null || dateVal === undefined) return null;
-
-  // Excel stores dates as serial numbers (days since 1900)
-  // If it's already a Date string, parse it
-  if (typeof dateVal === 'string') {
-    const parsed = new Date(dateVal);
-    if (!isNaN(parsed.getTime())) return parsed;
-  }
-
-  // If it's a number (Excel serial date)
-  if (typeof dateVal === 'number') {
-    // Convert Excel serial date to JS Date
-    const excelEpoch = new Date(1899, 11, 30);
-    const msPerDay = 24 * 60 * 60 * 1000;
-    return new Date(excelEpoch.getTime() + dateVal * msPerDay);
-  }
-
-  return null;
+class Problems {
+  errors: string[] = [];
+  warnings: string[] = [];
 }
 
-// Parse time string like "10:00:00 PM" or "8:00 AM"
-function parseTimeString(timeStr: string, dateStr: string): Date | null {
-  if (!timeStr || !dateStr) return null;
+/** Days named in the sheet, so "Friday" means the same day wherever it is written. */
+class Calendar {
+  private byLabel = new Map<string, { day: Date; real: boolean }>();
+  private placeholders = 0;
+  private dayFirst: boolean;
 
-  // Try to parse the combined date + time
-  const combined = `${dateStr} ${timeStr}`;
-  const parsed = new Date(combined);
-  if (!isNaN(parsed.getTime())) return parsed;
+  constructor(dateCells: unknown[]) {
+    this.dayFirst = usesDayFirst(dateCells);
+  }
 
-  // If that fails, try parsing components manually
-  const timeMatch = timeStr.match(/(\d{1,2}):(\d{2})(?::(\d{2}))?\s*(AM|PM)?/i);
-  if (!timeMatch) return null;
+  /** The day for a shift's Date cell. Labels that are not dates keep their order. */
+  resolve(value: unknown): { day: Date; real: boolean } | null {
+    if (isBlank(value)) return null;
+    const key = String(value).trim().toLowerCase();
+    const known = this.byLabel.get(key);
+    if (known) return known;
+    const parsed = parseDay(value, { dayFirst: this.dayFirst });
+    const entry = parsed
+      ? { day: parsed.date, real: true }
+      : { day: placeholderDay(this.placeholders++), real: false };
+    this.byLabel.set(key, entry);
+    return entry;
+  }
 
-  let hours = parseInt(timeMatch[1], 10);
-  const minutes = parseInt(timeMatch[2], 10);
-  const ampm = timeMatch[4]?.toUpperCase();
+  /** When someone arrives or leaves. A bare day means the whole of that day. */
+  moment(value: unknown, edge: 'start' | 'end', near: Date | undefined): Date | null {
+    const known = this.byLabel.get(String(value).trim().toLowerCase());
+    if (known) return edge === 'start' ? known.day : addDays(known.day, 1);
+    const parsed = parseDay(value, { dayFirst: this.dayFirst, today: near });
+    if (!parsed) return null;
+    if (parsed.minutes !== undefined) return atMinutes(parsed.date, parsed.minutes);
+    return edge === 'start' ? parsed.date : addDays(parsed.date, 1);
+  }
+}
 
-  if (ampm === 'PM' && hours !== 12) hours += 12;
-  if (ampm === 'AM' && hours === 12) hours = 0;
+function readTimes(row: Row, calendar: Calendar): { start: Date; end: Date; real: boolean } | null {
+  const startCell = row.get('start');
+  const endCell = row.get('end');
+  const startMinutes = parseClock(startCell);
+  const endMinutes = parseClock(endCell);
+  if (startMinutes === null || endMinutes === null) return null;
 
-  // Parse the date part
-  const dateOnly = new Date(dateStr);
-  if (isNaN(dateOnly.getTime())) return null;
+  // A time cell may carry its own date. It fills in for a missing Date column,
+  // and an end date is trusted when both cells have one.
+  const startOwn = parseDay(startCell);
+  const endOwn = parseDay(endCell);
+  const day = calendar.resolve(row.get('date')) ??
+    (startOwn ? { day: startOwn.date, real: true } : { day: placeholderDay(0), real: false });
 
-  dateOnly.setHours(hours, minutes, 0, 0);
-  return dateOnly;
+  const start = atMinutes(day.day, startMinutes);
+  if (startOwn && endOwn) {
+    const span = Math.round((endOwn.date.getTime() - startOwn.date.getTime()) / 86400000);
+    return { start, end: atMinutes(addDays(day.day, span), endMinutes), real: day.real };
+  }
+  // Finishing "before" it starts means it runs past midnight.
+  const end = atMinutes(endMinutes < startMinutes ? addDays(day.day, 1) : day.day, endMinutes);
+  return { start, end, real: day.real };
+}
+
+function readShifts(sheet: XLSX.WorkSheet, problems: Problems, calendarOut: { calendar?: Calendar }) {
+  const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(sheet).map(r => new Row(r));
+  const calendar = new Calendar(rows.map(r => r.get('date')));
+  calendarOut.calendar = calendar;
+
+  const shifts: Shift[] = [];
+  const limits = new Map<string, number>();
+  const conflicting = new Set<string>();
+  const badTimes: string[] = [];
+  const noHours: string[] = [];
+  const closed: string[] = [];
+
+  for (const row of rows) {
+    const id = normalizeShiftId(row.get('id'));
+    if (!id) continue;
+
+    const times = readTimes(row, calendar);
+    if (!times) {
+      badTimes.push(id);
+      continue;
+    }
+
+    const capacityCell = row.get('capacity');
+    const capacity = capacityCell === undefined ? 1 : Number(capacityCell);
+    if (!Number.isInteger(capacity) || capacity < 0) {
+      problems.errors.push(`Shift ${id}: Capacity "${String(capacityCell)}" should be a whole number, such as 3.`);
+      continue;
+    }
+    if (capacity === 0) {
+      closed.push(id);
+      continue;
+    }
+
+    const hoursCell = row.get('hours');
+    let hours = Number(hoursCell);
+    if (hoursCell === undefined) {
+      hours = (times.end.getTime() - times.start.getTime()) / 3600000;
+      noHours.push(id);
+    } else if (!Number.isFinite(hours) || hours < 0) {
+      problems.errors.push(`Shift ${id}: Hours "${String(hoursCell)}" should be a number, such as 2.5.`);
+      continue;
+    }
+
+    const dateCell = row.get('date');
+    const block = row.text('block') || undefined;
+    const requires = splitList(row.text('requires'));
+    shifts.push({
+      id,
+      date: typeof dateCell === 'string' ? dateCell.trim() : times.real ? isoDay(times.start) : row.text('date'),
+      hasRealDate: times.real,
+      role: row.text('role'),
+      startTime: times.start,
+      endTime: times.end,
+      capacity,
+      points: hours,
+      formLabel: row.text('formLabel') || undefined,
+      block,
+      ...(requires.length > 0 ? { requires } : {})
+    });
+
+    // A per-person limit turns its block from "everyone takes one" into
+    // "nobody takes more than N". Rows of a block should agree; if they do
+    // not, the strictest wins rather than whichever was read last.
+    const limitCell = row.get('limit');
+    if (limitCell === undefined) continue;
+    const limit = Number(limitCell);
+    if (!Number.isInteger(limit) || limit < 0) {
+      problems.warnings.push(`Shift ${id}: "${String(limitCell)}" is not a usable per-person limit; ignoring it.`);
+    } else if (!block) {
+      problems.warnings.push(`Shift ${id} has a per-person limit but no Block name, so there is no group to limit; ignoring it.`);
+    } else {
+      const existing = limits.get(block);
+      if (existing !== undefined && existing !== limit) conflicting.add(block);
+      limits.set(block, existing === undefined ? limit : Math.min(existing, limit));
+    }
+  }
+
+  if (badTimes.length > 0) {
+    problems.errors.push(
+      `Could not read the start or end time of shift ${listed(badTimes)}. Use times like 9:00 AM or 21:30.`
+    );
+  }
+  if (closed.length > 0) problems.warnings.push(`Skipped shifts that need nobody (Capacity 0): ${listed(closed)}.`);
+  if (noHours.length > 0) {
+    problems.warnings.push(`No Hours given for shift ${listed(noHours)}, so their length on the clock was used.`);
+  }
+  if (conflicting.size > 0) {
+    problems.warnings.push(
+      `Different per-person limits were given for the same block; the strictest was used for ` +
+      `${[...conflicting].map(n => `"${n}"`).join(', ')}.`
+    );
+  }
+  if (shifts.length === 0 && problems.errors.length === 0) {
+    problems.errors.push('No shifts found. The Shifts sheet needs a ShiftID, StartTime and EndTime on each row.');
+  }
+
+  checkIds(shifts, problems);
+  checkBlockSpelling(shifts, problems);
+  return { shifts, limits };
+}
+
+function isoDay(date: Date): string {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+/** Two rows with one id would corrupt the schedule: every reference is ambiguous. */
+function checkIds(shifts: Shift[], problems: Problems) {
+  const counts = new Map<string, number>();
+  for (const shift of shifts) counts.set(shift.id, (counts.get(shift.id) ?? 0) + 1);
+  const repeated = [...counts].filter(([, n]) => n > 1);
+  if (repeated.length === 0) return;
+  problems.errors.push(
+    `Duplicate ShiftID(s) in the Shifts sheet: ` +
+    repeated.map(([id, n]) => `"${id}" appears ${n} times`).join(', ') +
+    `. Every shift needs its own unique ID. Note that "1", "001" and "1.0" all count as the same ID.`
+  );
+}
+
+/** "Cleanup" and "cleanup" would quietly become two separate blocks. */
+function checkBlockSpelling(shifts: Shift[], problems: Problems) {
+  const spellings = new Map<string, Set<string>>();
+  for (const { block } of shifts) {
+    if (block) spellings.set(block.toLowerCase(), (spellings.get(block.toLowerCase()) ?? new Set()).add(block));
+  }
+  for (const variants of spellings.values()) {
+    if (variants.size < 2) continue;
+    problems.warnings.push(
+      `Block names ${[...variants].map(n => `"${n}"`).join(' and ')} differ only in ` +
+      `capitalization, so they count as separate blocks. If they are meant to be one, spell them identically.`
+    );
+  }
+}
+
+function readVolunteers(sheet: XLSX.WorkSheet, shifts: Shift[], calendar: Calendar | undefined, problems: Problems) {
+  const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(sheet);
+  const headers = (XLSX.utils.sheet_to_json<unknown[]>(sheet, { header: 1 })[0] ?? []).map(h => String(h ?? ''));
+  const reserved = new Set(PEOPLE_COLUMNS.flatMap(key => normalizedNames.get(key)!));
+  const shiftIds = new Set(shifts.map(s => s.id));
+  const shiftColumns = headers
+    .filter(header => header.trim() !== '' && (shiftIds.has(normalizeShiftId(header)) || !reserved.has(headerKey(header))))
+    .map(header => ({ header, id: normalizeShiftId(header) }));
+  const eventStart = shifts.find(s => s.hasRealDate)?.startTime;
+
+  const volunteers: Volunteer[] = [];
+  const unreadable: string[] = [];
+
+  for (const raw of rows) {
+    const row = new Row(raw);
+    const name = row.text('volunteer');
+    if (!name) continue;
+
+    const preAssignedCell = row.get('preAssigned');
+    const preAssignedPoints = preAssignedCell === undefined ? 0 : Number(preAssignedCell);
+    if (!Number.isFinite(preAssignedPoints) || preAssignedPoints < 0) {
+      problems.errors.push(`${name}: PreAssignedHours "${String(preAssignedCell)}" should be a number.`);
+      continue;
+    }
+
+    const preferences = new Map<string, number>();
+    const unavailable = new Set<string>();
+    for (const { header, id } of shiftColumns) {
+      const value = row.cell(header);
+      if (isBlank(value)) continue;
+      const rank = Number(value);
+      if (Number.isFinite(rank)) {
+        // A number under a heading that is no shift is only a lost preference
+        // if it looks like a rank; "Phone" columns are simply not ours.
+        if (rank >= 1 && (shiftIds.has(id) || rank <= 50)) preferences.set(id, rank);
+      } else if (CANNOT.test(String(value).trim())) {
+        if (shiftIds.has(id)) unavailable.add(id);
+      } else if (shiftIds.has(id)) {
+        unreadable.push(`${name}, shift ${id} ("${String(value).trim()}")`);
+      }
+    }
+
+    const volunteer: Volunteer = { name, preAssignedPoints, preferences };
+    if (unavailable.size > 0) volunteer.unavailable = unavailable;
+    const skills = splitList(row.text('skills'));
+    if (skills.length > 0) volunteer.skills = skills;
+    for (const [column, edge] of [['arrives', 'start'], ['leaves', 'end']] as const) {
+      const value = row.get(column);
+      if (value === undefined || !calendar) continue;
+      const moment = calendar.moment(value, edge, eventStart);
+      if (moment) volunteer[column] = moment;
+      else problems.errors.push(`${name}: could not read "${String(value)}" as the day they ${column === 'arrives' ? 'arrive' : 'leave'}.`);
+    }
+    volunteers.push(volunteer);
+  }
+
+  if (unreadable.length > 0) {
+    problems.warnings.push(`Ignored entries that are neither a rank nor an X: ${listed(unreadable, 5)}.`);
+  }
+  if (volunteers.length === 0 && problems.errors.length === 0) {
+    problems.errors.push('No volunteers found. The Prefs sheet needs a Volunteer column with a name on each row.');
+  }
+
+  // A blank row of rankings is legitimate: someone who never filled the form
+  // in still has to work. Say so once rather than one alarming line each.
+  const blank = volunteers.filter(v => v.preferences.size === 0);
+  if (blank.length > 0) {
+    problems.warnings.push(
+      `${blank.length} volunteer(s) submitted no preferences and will be placed wherever ` +
+      `they fit best: ${blank.map(v => v.name).join(', ')}`
+    );
+  }
+  const impossible = volunteers.flatMap(v =>
+    shifts.filter(s => v.preferences.has(s.id) && !canWork(v, s)).map(s => `${v.name}, shift ${s.id}`)
+  );
+  if (impossible.length > 0) {
+    problems.warnings.push(`Some people ranked shifts they cannot work: ${listed(impossible, 5)}.`);
+  }
+  return volunteers;
 }
 
 export function parseExcelFile(buffer: ArrayBuffer): ParsedData {
-  const errors: string[] = [];
-  const warnings: string[] = [];
-  const shifts: Shift[] = [];
-  const volunteers: Volunteer[] = [];
-  const rawBlockLimits = new Map<string, number>();
-  const conflictingLimits = new Set<string>();
-
-  // Default settings - will be auto-detected by store after parsing
-  const settings: Settings = {
-    minPoints: 6,
-    maxOver: 2,
-    maxShifts: 10,
-    forbidBackToBack: false,
-    backToBackGap: 2,
-    guaranteeLevel: 0,
-    allowRelaxation: false,  // Default OFF - fairness is more important than filling all shifts
-    detectedGuarantee: 0,
-    detectedMinPoints: { min: 0, max: 10, recommended: 6 },
-    detectedMaxOver: { min: 0, max: 5, recommended: 2 },
-    detectedMaxShifts: { min: 1, max: 20, recommended: 10 },
-    blockRules: {},
-    seed: Math.floor(Math.random() * 1000000)
-  };
+  const problems = new Problems();
+  const settings = defaultSettings();
+  let shifts: Shift[] = [];
+  let volunteers: Volunteer[] = [];
 
   try {
-    const workbook = XLSX.read(buffer, { type: 'array', cellDates: true });
+    // Dates stay as Excel's own numbers. Letting the library build Date objects
+    // drags time zones into cells that have none.
+    const workbook = XLSX.read(buffer, { type: 'array', cellDates: false });
+    const shiftSheet = findSheet(workbook, SHIFT_SHEETS);
+    const prefSheet = findSheet(workbook, PREF_SHEETS);
+    const found = workbook.SheetNames.join(', ');
+    const context: { calendar?: Calendar } = {};
 
-    // Expected sheets: Shifts, Prefs
-    const sheetNames = workbook.SheetNames;
-
-    // Parse Shifts sheet
-    if (sheetNames.includes('Shifts')) {
-      const shiftsSheet = workbook.Sheets['Shifts'];
-      const shiftsData = XLSX.utils.sheet_to_json<Record<string, unknown>>(shiftsSheet);
-
-      for (const row of shiftsData) {
-        const shiftId = normalizeShiftId(row['ShiftID']);
-        if (!shiftId) continue;
-
-        const dateVal = row['Date'];
-        const startTimeVal = row['StartTime'];
-        const endTimeVal = row['EndTime'];
-
-        let startTime: Date | null = null;
-        let endTime: Date | null = null;
-
-        // Handle various date/time formats
-        if (startTimeVal instanceof Date) {
-          startTime = startTimeVal;
-        } else if (typeof startTimeVal === 'string' && typeof dateVal === 'string') {
-          startTime = parseTimeString(startTimeVal, dateVal);
-        } else if (typeof startTimeVal === 'number') {
-          startTime = parseExcelDateTime(startTimeVal);
-        }
-
-        if (endTimeVal instanceof Date) {
-          endTime = endTimeVal;
-        } else if (typeof endTimeVal === 'string' && typeof dateVal === 'string') {
-          endTime = parseTimeString(endTimeVal, dateVal);
-        } else if (typeof endTimeVal === 'number') {
-          endTime = parseExcelDateTime(endTimeVal);
-        }
-
-        if (!startTime || !endTime) {
-          warnings.push(`Shift ${shiftId}: Could not parse start/end times`);
-          continue;
-        }
-
-        const blockValue = firstPresent(row, BLOCK_COLUMNS);
-        const limitValue = firstPresent(row, LIMIT_COLUMNS);
-
-        shifts.push({
-          id: shiftId,
-          date: String(dateVal ?? ''),
-          role: String(row['Role'] ?? ''),
-          startTime,
-          endTime,
-          capacity: Number(row['Capacity'] ?? 1),
-          points: Number(firstPresent(row, HOURS_COLUMNS) ?? 1),
-          jotformLabel: row['Jotform Label'] ? String(row['Jotform Label']) : undefined,
-          block: blockValue !== undefined ? String(blockValue).trim() || undefined : undefined
-        });
-
-        // A per-person limit on a block's rows makes it a limit block rather
-        // than a full-camp one. Only blocks carry it - there is nothing else
-        // for a group rule to attach to.
-        if (limitValue !== undefined) {
-          const limit = Number(limitValue);
-          const blockName = blockValue !== undefined ? String(blockValue).trim() : '';
-          if (!Number.isFinite(limit) || limit < 0) {
-            warnings.push(`Shift ${shiftId}: "${String(limitValue)}" is not a usable per-person limit; ignoring it.`);
-          } else if (!blockName) {
-            warnings.push(`Shift ${shiftId} has a per-person limit but no Block name, so there is no group to limit; ignoring it.`);
-          } else {
-            // Rows of a block should agree; if they do not, the strictest wins
-            // rather than whichever row happened to be read last.
-            const existing = rawBlockLimits.get(blockName);
-            rawBlockLimits.set(blockName, existing === undefined ? limit : Math.min(existing, limit));
-            if (existing !== undefined && existing !== limit) {
-              conflictingLimits.add(blockName);
-            }
-          }
-        }
-      }
-
-      if (shifts.length === 0) {
-        errors.push('No valid shifts found in Shifts sheet');
-      }
-
-      // Two rows with the same id would silently corrupt the optimization
-      // model - every reference to the id lands on one of them at random.
-      // Ids are compared after normalization, so "1", "001" and "1.0" clash.
-      const idCounts = new Map<string, number>();
-      for (const shift of shifts) {
-        idCounts.set(shift.id, (idCounts.get(shift.id) ?? 0) + 1);
-      }
-      const duplicateIds = [...idCounts.entries()].filter(([, n]) => n > 1);
-      if (duplicateIds.length > 0) {
-        errors.push(
-          `Duplicate ShiftID(s) in the Shifts sheet: ` +
-          duplicateIds.map(([dupId, n]) => `"${dupId}" appears ${n} times`).join(', ') +
-          `. Every shift needs its own unique ID. Note that "1", "001" and "1.0" all count as the same ID.`
-        );
-      }
-
-      // "Cleanup" and "cleanup" would quietly become two separate full-camp
-      // blocks - obliging everyone to take a shift from each. Almost always a
-      // typo, so say so; if two blocks are really wanted, different names fix it.
-      const blockSpellings = new Map<string, Set<string>>();
-      for (const shift of shifts) {
-        if (!shift.block) continue;
-        const key = shift.block.toLowerCase();
-        blockSpellings.set(key, (blockSpellings.get(key) ?? new Set()).add(shift.block));
-      }
-      for (const spellings of blockSpellings.values()) {
-        if (spellings.size > 1) {
-          warnings.push(
-            `Block names ${[...spellings].map(n => `"${n}"`).join(' and ')} differ only in ` +
-            `capitalization, so they count as separate full-camp blocks - everyone would have ` +
-            `to take a shift from each. If they are meant to be one block, spell them identically.`
-          );
-        }
-      }
+    if (shiftSheet) {
+      const read = readShifts(shiftSheet, problems, context);
+      shifts = read.shifts;
+      for (const [name, max] of read.limits) settings.blockRules[name] = { mode: 'limit', max };
     } else {
-      errors.push('Missing required "Shifts" sheet');
+      problems.errors.push(`This file has no "Shifts" sheet. Sheets found: ${found}.`);
     }
-
-    // Parse Prefs sheet
-    if (sheetNames.includes('Prefs')) {
-      const prefsSheet = workbook.Sheets['Prefs'];
-      const prefsData = XLSX.utils.sheet_to_json<Record<string, unknown>>(prefsSheet);
-
-      // Every column that is not a known field is treated as a shift id.
-      const headers = XLSX.utils.sheet_to_json<string[]>(prefsSheet, { header: 1 })[0] || [];
-      const reservedColumns = new Set<string>(['Volunteer', ...PRE_ASSIGNED_COLUMNS]);
-      const shiftIdColumns = headers
-        .map((h, i) => ({ header: String(h), index: i }))
-        .filter(({ header }) => !reservedColumns.has(header) && header.trim() !== '');
-
-      for (const row of prefsData) {
-        const name = String(row['Volunteer'] ?? '').trim();
-        if (!name) continue;
-
-        // Hours already worked outside this tool, defaulting to none. Older
-        // files spell this "PreAssignedPoints"; older still, "MinPoints".
-        const preAssignedVal = firstPresent(row, PRE_ASSIGNED_COLUMNS);
-        const preAssignedPoints = preAssignedVal !== undefined ? Number(preAssignedVal) : 0;
-
-        const preferences = new Map<string, number>();
-
-        for (const { header } of shiftIdColumns) {
-          const normalizedId = normalizeShiftId(header);
-          const rankVal = row[header];
-          if (rankVal !== undefined && rankVal !== '' && rankVal !== null) {
-            const rank = Number(rankVal);
-            if (!isNaN(rank) && rank >= 1) {
-              preferences.set(normalizedId, rank);
-            }
-          }
-        }
-
-        volunteers.push({
-          name,
-          preAssignedPoints,
-          preferences
-        });
-      }
-
-      if (volunteers.length === 0) {
-        errors.push('No volunteers found in Prefs sheet');
-      }
-
-      // A blank row of rankings is a legitimate entry, not a mistake: someone
-      // who never filled the form in still has to work. Say so once, with
-      // names, rather than one alarming line per person.
-      const noPrefs = volunteers.filter(v => v.preferences.size === 0);
-      if (noPrefs.length > 0) {
-        warnings.push(
-          `${noPrefs.length} volunteer(s) submitted no preferences and will be placed wherever ` +
-          `they fit best: ${noPrefs.map(v => v.name).join(', ')}`
-        );
-      }
-    } else {
-      errors.push('Missing required "Prefs" sheet');
-    }
-
-  } catch (e) {
-    errors.push(`Failed to parse Excel file: ${e instanceof Error ? e.message : String(e)}`);
+    if (prefSheet) volunteers = readVolunteers(prefSheet, shifts, context.calendar, problems);
+    else problems.errors.push(`This file has no "Prefs" sheet. Sheets found: ${found}.`);
+  } catch {
+    problems.errors.push('This file could not be opened. Check that it is an Excel file (.xlsx or .xls) without a password.');
   }
 
-  if (conflictingLimits.size > 0) {
-    warnings.push(
-      `Different per-person limits were given for the same block; the strictest was used for ` +
-      `${[...conflictingLimits].map(n => `"${n}"`).join(', ')}.`
-    );
-  }
-  for (const [name, max] of rawBlockLimits) {
-    settings.blockRules[name] = { mode: 'limit', max };
-  }
-
-  return { shifts, volunteers, settings, errors, warnings };
+  return { shifts, volunteers, settings, errors: problems.errors, warnings: problems.warnings };
 }

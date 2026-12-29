@@ -20,7 +20,7 @@ import type { Shift, Volunteer, SolverResult, Settings } from '../../../types';
  *   3. everyone has at least one shift from every full-camp block
  *   4. everyone's hours inside their personal band, as widened by whatever
  *      the result *reports* it widened - never silently
- *   5. nobody over the (possibly relaxed) shift cap
+ *   5. nobody over the (possibly raised) shift cap
  *   6. the preference guarantee holds at the level the result reports
  */
 
@@ -160,11 +160,9 @@ function checkInvariants(
   }
 
   // How far the result *says* it widened things.
-  const relax = result.relaxation;
   const extra = result.autoAdjustments?.maxOverIncrease ?? 0;
-  const minMult = relax?.minPointsMultiplier ?? 1;
-  const maxPtsMult = relax ? (relax.level === 'minimal' ? 2.0 : 1.5) : 1;
-  const shiftCap = Math.ceil(settings.maxShifts * (relax?.maxShiftsMultiplier ?? 1));
+  const minFactor = result.autoAdjustments?.minHoursFactor ?? 1;
+  const shiftCap = result.autoAdjustments?.maxShiftsRaisedTo ?? settings.maxShifts;
   const guarantee = result.autoAdjustments?.guaranteeLoweredTo ?? settings.guaranteeLevel;
 
   for (const vol of volunteers) {
@@ -193,12 +191,11 @@ function checkInvariants(
       ).toBe(true);
     }
 
-    // 4. Hours inside the reported band. The scaled-integer model rounds the
-    // floor down and the ceiling up to the nearest 0.1, so allow that much.
-    const floor = effMin * minMult;
-    const ceiling = (effMin + settings.maxOver) * maxPtsMult + extra;
-    expect(hours, `${vol.name} hours ${hours} below floor ${floor}`).toBeGreaterThanOrEqual(floor - 0.11);
-    expect(hours, `${vol.name} hours ${hours} above ceiling ${ceiling}`).toBeLessThanOrEqual(ceiling + 0.11);
+    // 4. Hours inside the reported band.
+    const floor = effMin * minFactor;
+    const ceiling = effMin + settings.maxOver + extra;
+    expect(hours, `${vol.name} hours ${hours} below floor ${floor}`).toBeGreaterThanOrEqual(floor - 0.011);
+    expect(hours, `${vol.name} hours ${hours} above ceiling ${ceiling}`).toBeLessThanOrEqual(ceiling + 0.011);
 
     // 5. Shift cap.
     expect(assigned.length, `${vol.name} shift count`).toBeLessThanOrEqual(shiftCap);

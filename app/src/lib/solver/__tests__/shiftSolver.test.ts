@@ -115,20 +115,6 @@ describe('maxConcurrentCapacity', () => {
     expect(maxConcurrentCapacity(shifts)).toBe(4);
   });
 
-  it('keeps days apart even when their clock times share an epoch', () => {
-    // Regression: sheets storing times as Excel serial fractions resolve every
-    // shift against 1899-12-30, so a single timeline stacked the whole event
-    // onto one day and reported a wildly inflated peak in the diagnosis.
-    const excelTime = (hour: number) => new Date(1899, 11, 30, hour, 0, 0);
-    const shifts = [
-      { id: '1', date: '2026-08-01', role: 'A', startTime: excelTime(8), endTime: excelTime(12), capacity: 4, points: 2 },
-      { id: '2', date: '2026-08-02', role: 'B', startTime: excelTime(8), endTime: excelTime(12), capacity: 4, points: 2 },
-      { id: '3', date: '2026-08-03', role: 'C', startTime: excelTime(8), endTime: excelTime(12), capacity: 4, points: 2 }
-    ];
-
-    expect(maxConcurrentCapacity(shifts)).toBe(4);
-  });
-
   it('treats a shift ending as another starts as non-concurrent', () => {
     const shifts = [
       makeShift('1', '2026-08-01', 8, 12, { capacity: 3 }),

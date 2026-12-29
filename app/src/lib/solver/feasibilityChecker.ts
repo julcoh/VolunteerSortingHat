@@ -1,5 +1,5 @@
 import type { Shift, Volunteer, Settings } from '../../types';
-import { activeBlockLimits, bindingFullCampBlocks, volunteersWithPreferences } from '../dataModel';
+import { activeBlockLimits, bindingFullCampBlocks, canWork, volunteersWithPreferences } from '../dataModel';
 
 /**
  * Bipartite matching to check if every volunteer can get at least one
@@ -24,11 +24,13 @@ function checkMatchingFeasibility(
   maxRank: number
 ): MatchingResult {
   // Build adjacency: which shifts can each volunteer be matched to?
+  const shiftById = new Map(shifts.map(s => [s.id, s]));
   const volunteerToShifts = new Map<string, string[]>();
   for (const vol of volunteers) {
     const eligibleShifts: string[] = [];
     for (const [shiftId, rank] of vol.preferences.entries()) {
-      if (rank <= maxRank) {
+      const shift = shiftById.get(shiftId);
+      if (rank <= maxRank && shift && canWork(vol, shift)) {
         eligibleShifts.push(shiftId);
       }
     }
@@ -154,29 +156,6 @@ export function detectMinimumGuarantee(
 }
 
 /**
- * Get a human-readable explanation of why a certain guarantee level is needed.
- */
-export function explainGuaranteeLevel(
-  level: number,
-  unmatchedAt: Map<number, string[]>
-): string {
-  if (level === 0) {
-    return "No guarantee level is achievable - some volunteers cannot be matched even with all their preferences.";
-  }
-
-  if (level === 1) {
-    return "Everyone can receive their #1 preference!";
-  }
-
-  const prevUnmatched = unmatchedAt.get(level - 1) || [];
-  if (prevUnmatched.length <= 3) {
-    return `Top ${level} is required because ${prevUnmatched.join(', ')} ${prevUnmatched.length === 1 ? "can't" : "can't"} be matched with only top ${level - 1} preferences.`;
-  }
-
-  return `Top ${level} is the minimum achievable. ${prevUnmatched.length} volunteers couldn't be matched at top ${level - 1}.`;
-}
-
-/**
  * Auto-detect sensible default settings based on the data.
  */
 export interface DetectedSettings {
@@ -218,7 +197,8 @@ export function detectOptimalSettings(
 
   // Find min and max shift points for granularity
   const shiftPoints = shifts.map(s => s.points);
-  const minShiftPoints = Math.min(...shiftPoints);
+  // Shifts worth nothing say nothing about how many it takes to fill the hours.
+  const minShiftPoints = Math.min(...shiftPoints.filter(p => p > 0));
   const maxShiftPoints = Math.max(...shiftPoints);
 
   // Total capacity
@@ -264,7 +244,7 @@ export function detectOptimalSettings(
   // ===== MAX SHIFTS =====
   // How many shifts would someone need to reach their max points?
   const maxPointsPerPerson = recommendedMinPoints + recommendedMaxOver;
-  const shiftsNeededForMax = Math.ceil(maxPointsPerPerson / minShiftPoints);
+  const shiftsNeededForMax = Number.isFinite(minShiftPoints) ? Math.ceil(maxPointsPerPerson / minShiftPoints) : 0;
 
   // Each full-camp block obliges everyone to take one of its shifts, so the
   // cap can never sit below the number of blocks.
@@ -278,7 +258,7 @@ export function detectOptimalSettings(
     numFullCampBlocks + 1
   );
   const maxShiftsMin = Math.max(
-    Math.ceil(recommendedMinPoints / maxShiftPoints),  // Min needed to meet points
+    maxShiftPoints > 0 ? Math.ceil(recommendedMinPoints / maxShiftPoints) : 0,  // Min needed to meet points
     numFullCampBlocks                                  // One shift per block, for everybody
   );
   const maxShiftsMax = Math.min(shifts.length, Math.max(recommendedMaxShifts + 5, Math.ceil(avgShiftsPerPerson * 3)));
@@ -336,7 +316,7 @@ export function checkSettingsFeasibility(
   if (totalRequired > totalAvailable) {
     return {
       feasible: false,
-      reason: `Not enough total points: ${totalAvailable.toFixed(1)} available, ${totalRequired.toFixed(1)} required`
+      reason: `The shifts add up to ${totalAvailable.toFixed(1)} hours, but a minimum of ${minPoints} each needs ${totalRequired.toFixed(1)}. Lower the minimum.`
     };
   }
 
@@ -349,7 +329,7 @@ export function checkSettingsFeasibility(
     if (blocks.length > maxShifts) {
       return {
         feasible: false,
-        reason: `There are ${blocks.length} full-camp blocks, so everyone needs at least ${blocks.length} shifts - but the maximum is ${maxShifts} per person.`
+        reason: `There are ${blocks.length} blocks that everyone takes part in, so everyone needs at least ${blocks.length} shifts - but the maximum is ${maxShifts} per person.`
       };
     }
 
@@ -369,7 +349,7 @@ export function checkSettingsFeasibility(
         : '';
       return {
         feasible: false,
-        reason: `The full-camp blocks commit everyone to at least ${mandatoryHours.toFixed(1)} hours, but these settings cap someone at ${tightest.ceiling.toFixed(1)}.${whose} Raise the maximum by at least ${(mandatoryHours - tightest.ceiling).toFixed(1)}.`
+        reason: `The blocks everyone takes part in commit people to at least ${mandatoryHours.toFixed(1)} hours, but these settings cap someone at ${tightest.ceiling.toFixed(1)}.${whose} Raise the maximum by at least ${(mandatoryHours - tightest.ceiling).toFixed(1)}.`
       };
     }
   }
@@ -380,7 +360,7 @@ export function checkSettingsFeasibility(
     if (reachable < block.capacity) {
       return {
         feasible: false,
-        reason: `"${block.name}" has ${block.capacity} slot(s) to fill, but allowing each of the ${volunteers.length} volunteers at most ${limit} only covers ${reachable}. Raise that limit to at least ${Math.ceil(block.capacity / volunteers.length)}.`
+        reason: `"${block.name}" has ${block.capacity} slot(s) to fill, but allowing each of the ${volunteers.length} people at most ${limit} only covers ${reachable}. Raise that limit to at least ${Math.ceil(block.capacity / volunteers.length)}.`
       };
     }
   }
@@ -392,7 +372,7 @@ export function checkSettingsFeasibility(
   if (minPoints + maxOver < fairShare - 0.001) {
     return {
       feasible: false,
-      reason: `Every shift must be staffed, so the average person works ${fairShare.toFixed(1)} points - but these settings cap everyone at ${(minPoints + maxOver).toFixed(1)}. Raise the maximum by at least ${(fairShare - minPoints - maxOver).toFixed(1)}.`
+      reason: `Every shift must be staffed, so the average person works ${fairShare.toFixed(1)} hours - but these settings cap everyone at ${(minPoints + maxOver).toFixed(1)}. Raise the maximum by at least ${(fairShare - minPoints - maxOver).toFixed(1)}.`
     };
   }
 
@@ -402,7 +382,7 @@ export function checkSettingsFeasibility(
   if (maxPointsFromMaxShifts < minPoints) {
     return {
       feasible: false,
-      reason: `Max shifts (${maxShifts}) too low to reach min points (${minPoints})`
+      reason: `At most ${maxShifts} shift(s) each is too few to reach the ${minPoints}-hour minimum`
     };
   }
 

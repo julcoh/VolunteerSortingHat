@@ -274,7 +274,7 @@ describe('settings detection with full-camp blocks', () => {
       minPoints: 4, maxOver: 2, maxShifts: 1
     });
     expect(check.feasible).toBe(false);
-    expect(check.reason).toMatch(/full-camp blocks/i);
+    expect(check.reason).toMatch(/everyone takes part in/i);
   });
 
   it('rejects an hours ceiling below what the blocks commit everyone to', () => {
@@ -282,7 +282,7 @@ describe('settings detection with full-camp blocks', () => {
       minPoints: 2, maxOver: 0.5, maxShifts: 5
     });
     expect(check.feasible).toBe(false);
-    expect(check.reason).toMatch(/commit everyone/i);
+    expect(check.reason).toMatch(/commit people/i);
   });
 
   it('accepts a block with fewer slots than volunteers - it simply binds nobody', () => {

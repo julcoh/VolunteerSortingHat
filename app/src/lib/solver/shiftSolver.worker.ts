@@ -1,12 +1,13 @@
 /// <reference lib="webworker" />
 import { solveShiftAssignment, type ProgressInfo } from './shiftSolver';
 import { loadHighs } from './loadHighs.browser';
-import type { Shift, Volunteer, Settings, SolverResult } from '../../types';
+import type { Assignment, Shift, Volunteer, Settings, SolverResult } from '../../types';
 
 export interface SolveRequest {
   shifts: Shift[];
   volunteers: Volunteer[];
   settings: Settings;
+  locked: Assignment[];
 }
 
 export type SolveResponse =
@@ -21,12 +22,12 @@ function post(message: SolveResponse) {
 }
 
 ctx.onmessage = async (event: MessageEvent<SolveRequest>) => {
-  const { shifts, volunteers, settings } = event.data;
+  const { shifts, volunteers, settings, locked } = event.data;
 
   try {
     post({
       type: 'progress',
-      payload: { message: 'Loading solver...', phase: 1, phaseLabel: 'Starting Up', progress: 2 }
+      payload: { message: 'Getting ready', stage: 'fill', progress: 2 }
     });
 
     const highs = await loadHighs();
@@ -35,13 +36,9 @@ ctx.onmessage = async (event: MessageEvent<SolveRequest>) => {
       shifts,
       volunteers,
       settings,
+      locked,
       highs,
-      onProgress: (msg) => {
-        post({
-          type: 'progress',
-          payload: typeof msg === 'string' ? { message: msg } : msg
-        });
-      }
+      onProgress: payload => post({ type: 'progress', payload })
     });
 
     post({ type: 'result', payload: result });

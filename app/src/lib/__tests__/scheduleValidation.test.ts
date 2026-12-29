@@ -143,7 +143,7 @@ describe('validateSchedule', () => {
         a('Ana', 'k1'), a('Ben', 'k1'), a('Cleo', 'k1')
       ]
     });
-    const missing = issues.find(i => i.category === 'Missing a full-camp block');
+    const missing = issues.find(i => i.category === 'Missing a shared block');
     expect(missing?.volunteer).toBe('Cleo');
   });
 

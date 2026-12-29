@@ -1,12 +1,13 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { useAppStore } from '../appStore';
 import { makeShift, makeVolunteer, makeSettings } from '../../lib/solver/testFixtures';
+import { computeMetrics } from '../../lib/metrics';
 import type { SolverResult } from '../../types';
 
 /**
  * Hand edits are only trustworthy if every downstream view reads them. The
- * rosters, the audit table and all three exports go through the store getters,
- * so these check the getters follow an edit rather than the solver's original.
+ * figures and every export are built from getAssignments(), so these check that it
+ * and everything computed from it follow an edit rather than the solver's original.
  */
 
 const shifts = [
@@ -22,7 +23,6 @@ const volunteers = [
 
 const solved: SolverResult = {
   status: 'optimal',
-  phase: 1,
   assignments: [
     { volunteerName: 'Ana', shiftId: '1' },
     { volunteerName: 'Cleo', shiftId: '1' },
@@ -31,6 +31,16 @@ const solved: SolverResult = {
   message: 'test'
 };
 
+/** Who is on a shift in the schedule as it stands now. */
+function onShift(id: string): string[] {
+  return useAppStore.getState().getAssignments().filter(a => a.shiftId === id).map(a => a.volunteerName);
+}
+
+function person(name: string) {
+  const { getAssignments, settings } = useAppStore.getState();
+  return computeMetrics(shifts, volunteers, settings, getAssignments()).people.find(p => p.name === name)!;
+}
+
 beforeEach(() => {
   useAppStore.setState({
     shifts,
@@ -38,6 +48,7 @@ beforeEach(() => {
     settings: makeSettings({ minPoints: 2, maxOver: 2, maxShifts: 3 }),
     solverResult: solved,
     manualAssignments: null,
+    locked: [],
     step: 'results'
   });
 });
@@ -54,22 +65,20 @@ describe('manual assignment edits', () => {
     const store = useAppStore.getState();
 
     expect(store.hasManualEdits()).toBe(true);
-    const byShift = store.getShiftAssignments();
-    expect(byShift.find(s => s.shiftId === '1')!.volunteers).toEqual(['Ana']);
-    expect(byShift.find(s => s.shiftId === '2')!.volunteers.sort()).toEqual(['Ben', 'Cleo']);
+    expect(onShift('1')).toEqual(['Ana']);
+    expect(onShift('2').sort()).toEqual(['Ben', 'Cleo']);
   });
 
   it('removes someone from a shift', () => {
     useAppStore.getState().removeAssignment('Ana', '1');
-    const byShift = useAppStore.getState().getShiftAssignments();
-    expect(byShift.find(s => s.shiftId === '1')!.volunteers).toEqual(['Cleo']);
+    expect(onShift('1')).toEqual(['Cleo']);
   });
 
   it('adds someone to a shift, and refuses to add them twice', () => {
     const store = () => useAppStore.getState();
     store().addAssignment('Ben', '1');
     store().addAssignment('Ben', '1');
-    expect(store().getShiftAssignments().find(s => s.shiftId === '1')!.volunteers)
+    expect(onShift('1'))
       .toEqual(['Ana', 'Cleo', 'Ben']);
   });
 
@@ -77,36 +86,23 @@ describe('manual assignment edits', () => {
     const store = () => useAppStore.getState();
     store().addAssignment('Ana', '2');
     store().moveAssignment('Ana', '1', '2');
-    const byShift = store().getShiftAssignments();
-    expect(byShift.find(s => s.shiftId === '1')!.volunteers).toEqual(['Cleo']);
-    expect(byShift.find(s => s.shiftId === '2')!.volunteers.filter(v => v === 'Ana')).toHaveLength(1);
+    expect(onShift('1')).toEqual(['Cleo']);
+    expect(onShift('2').filter(v => v === 'Ana')).toHaveLength(1);
   });
 
-  it('carries edits into the volunteer rosters, hours and all', () => {
+  it('carries edits into hours', () => {
     useAppStore.getState().moveAssignment('Cleo', '1', '2');
-    const rosters = useAppStore.getState().getVolunteerRosters();
-
-    const cleo = rosters.find(r => r.name === 'Cleo')!;
-    expect(cleo.shifts).toEqual(['2']);
-    expect(cleo.totalPoints).toBe(3);        // shift 2 is worth 3 hours
-    expect(cleo.totalCommitment).toBe(3);
-
-    const ana = rosters.find(r => r.name === 'Ana')!;
-    expect(ana.totalPoints).toBe(2);
+    expect(person('Cleo').shifts.map(s => s.id)).toEqual(['2']);
+    expect(person('Cleo').assignedHours).toBe(3);  // shift 2 is worth 3 hours
+    expect(person('Ana').assignedHours).toBe(2);
   });
 
-  it('carries edits into the audit data, including rank hits', () => {
+  it('carries edits into preference results and total hours', () => {
     useAppStore.getState().removeAssignment('Ana', '1');
-    const audit = useAppStore.getState().getAuditData();
-
-    const ana = audit.find(x => x.volunteer === 'Ana')!;
-    expect(ana.numShifts).toBe(0);
-    expect(ana.totalPoints).toBe(0);
-    expect(ana.rankHits[1] ?? 0).toBe(0);   // lost her #1
-
-    const ben = audit.find(x => x.volunteer === 'Ben')!;
-    expect(ben.preAssignedPoints).toBe(1);
-    expect(ben.totalCommitment).toBe(4);     // 3 assigned + 1 pre-assigned
+    expect(person('Ana').shifts).toEqual([]);
+    expect(person('Ana').bestRank).toBeNull();     // lost their first choice
+    expect(person('Ben').preAssignedHours).toBe(1);
+    expect(person('Ben').totalHours).toBe(4);      // 3 assigned + 1 already worked
   });
 
   it('undoes everything back to the solver\'s schedule', () => {
@@ -117,7 +113,7 @@ describe('manual assignment edits', () => {
 
     store().resetAssignments();
     expect(store().hasManualEdits()).toBe(false);
-    expect(store().getShiftAssignments().find(s => s.shiftId === '1')!.volunteers)
+    expect(onShift('1'))
       .toEqual(['Ana', 'Cleo']);
   });
 
@@ -136,5 +132,22 @@ describe('manual assignment edits', () => {
     store().setSolverResult({ ...solved, message: 'a fresh run' });
     expect(store().hasManualEdits()).toBe(false);
     expect(store().manualAssignments).toBeNull();
+  });
+
+  it('swaps two people', () => {
+    useAppStore.getState().swapAssignments(
+      { volunteerName: 'Ana', shiftId: '1' },
+      { volunteerName: 'Ben', shiftId: '2' }
+    );
+    expect(onShift('1').sort()).toEqual(['Ben', 'Cleo']);
+    expect(onShift('2')).toEqual(['Ana']);
+  });
+
+  it('forgets a pin when its assignment is removed', () => {
+    const store = () => useAppStore.getState();
+    store().toggleLock('Ana', '1');
+    expect(store().locked).toHaveLength(1);
+    store().removeAssignment('Ana', '1');
+    expect(store().locked).toEqual([]);
   });
 });

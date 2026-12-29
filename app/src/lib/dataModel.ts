@@ -1,4 +1,4 @@
-import type { Shift, Volunteer, BlockRule, BlockRules } from '../types';
+import type { Shift, Volunteer, Settings, BlockRule, BlockRules } from '../types';
 
 /**
  * Small shared facts about the input data.
@@ -27,6 +27,85 @@ export function volunteersWithoutPreferences(volunteers: Volunteer[]): Volunteer
 
 export function volunteersWithPreferences(volunteers: Volunteer[]): Volunteer[] {
   return volunteers.filter(hasSubmittedPreferences);
+}
+
+/** Compare skills the way people type them: case and stray spaces ignored. */
+function skillKey(skill: string): string {
+  return skill.trim().toLowerCase();
+}
+
+/** Why somebody cannot take a shift, or null when they can. */
+export type WorkBlocker = 'unavailable' | 'not-arrived' | 'gone' | 'missing-skill';
+
+/**
+ * Can this person do this shift at all?
+ *
+ * The single definition of availability and qualifications. The solver, the
+ * detection of sensible settings, the checks on the Review page and the
+ * validation of hand edits all ask here, so they cannot disagree.
+ */
+export function whyCannotWork(volunteer: Volunteer, shift: Shift): WorkBlocker | null {
+  if (volunteer.unavailable?.has(shift.id)) return 'unavailable';
+  if (volunteer.arrives && shift.startTime < volunteer.arrives) return 'not-arrived';
+  if (volunteer.leaves && shift.endTime > volunteer.leaves) return 'gone';
+  if (shift.requires?.length) {
+    const has = new Set((volunteer.skills ?? []).map(skillKey));
+    if (!shift.requires.every(skill => has.has(skillKey(skill)))) return 'missing-skill';
+  }
+  return null;
+}
+
+export function canWork(volunteer: Volunteer, shift: Shift): boolean {
+  return whyCannotWork(volunteer, shift) === null;
+}
+
+/** Do two shifts happen at the same time? Touching end to start does not count. */
+export function shiftsOverlap(a: Shift, b: Shift): boolean {
+  return a.startTime < b.endTime && b.startTime < a.endTime;
+}
+
+/** Does `b` start within `gapHours` of `a` finishing? */
+export function shiftsSequential(a: Shift, b: Shift, gapHours: number): boolean {
+  const gap = b.startTime.getTime() - a.endTime.getTime();
+  return gap >= 0 && gap <= gapHours * 60 * 60 * 1000;
+}
+
+/**
+ * The most hours this person could work, given what they are able to do and
+ * that they can only be in one place at a time.
+ *
+ * Classic weighted interval scheduling: walk the shifts in order of finishing
+ * time, and for each decide whether it beats skipping it.
+ */
+export function reachableHours(volunteer: Volunteer, shifts: Shift[]): number {
+  const options = shifts
+    .filter(s => canWork(volunteer, s))
+    .sort((a, b) => a.endTime.getTime() - b.endTime.getTime());
+  const best: number[] = [0];
+  options.forEach((shift, i) => {
+    let previous = i;
+    while (previous > 0 && options[previous - 1].endTime > shift.startTime) previous--;
+    best.push(Math.max(best[i], best[previous] + shift.points));
+  });
+  return best[options.length];
+}
+
+/**
+ * The hours one person must be given, and the most they may be given.
+ *
+ * Hours worked elsewhere come off the minimum. Somebody who is only around for
+ * part of the event is asked for no more than they could possibly do.
+ */
+export function hoursBand(
+  volunteer: Volunteer,
+  shifts: Shift[],
+  settings: Pick<Settings, 'minPoints' | 'maxOver'>
+): { min: number; max: number } {
+  const wanted = Math.max(0, settings.minPoints - volunteer.preAssignedPoints);
+  return {
+    min: Math.min(wanted, reachableHours(volunteer, shifts)),
+    max: wanted + settings.maxOver
+  };
 }
 
 /**
@@ -155,4 +234,22 @@ export function mandatoryBlockHours(
 ): number {
   return bindingFullCampBlocks(shifts, volunteerCount, rules)
     .reduce((sum, b) => sum + b.minHours, 0);
+}
+
+/**
+ * How well one shift suits someone, from 5 (their first choice) down.
+ *
+ * Choices past the fifth score a little rather than nothing: a shift someone
+ * ranked 7th is better for them than one they never asked for. Without that,
+ * one person whose only reachable options sat past fifth place would drag the
+ * fairness floor to zero for the whole team.
+ */
+export function getSatisfactionWeight(rank: number): number {
+  if (rank >= 1 && rank <= 5) return 6 - rank;
+  if (rank > 5 && Number.isFinite(rank)) return 1 / (rank - 4);
+  return 0;
+}
+
+export function rankOf(volunteer: Volunteer, shiftId: string): number {
+  return volunteer.preferences.get(shiftId) ?? Infinity;
 }

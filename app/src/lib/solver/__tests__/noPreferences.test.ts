@@ -32,12 +32,9 @@ function assignmentsByVolunteer(result: SolverResult): Map<string, string[]> {
   return byVolunteer;
 }
 
-/**
- * The fairness floor the solver says it guaranteed - from the egalitarian
- * phase directly, or carried into the fill phase when that had to run.
- */
+/** The fairness the solver says the schedule has. */
 function reportedFloor(result: SolverResult): number {
-  return result.minAverageSatisfaction ?? result.fairness?.achievedFloor ?? 0;
+  return result.minAverageSatisfaction ?? 0;
 }
 
 /** Worst per-shift average satisfaction among people who actually ranked shifts. */

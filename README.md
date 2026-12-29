@@ -32,11 +32,11 @@ The solver runs entirely in your browser using [HiGHS](https://highs.dev/) compi
 ## Running Locally
 
 ```bash
-git clone https://github.com/julcoh/ShiftSortingHat.git
+git clone https://github.com/julcoh/VolunteerSortingHat.git
 ```
 
 ```bash
-cd ShiftSortingHat/app && npm install && npm run dev
+cd VolunteerSortingHat/app && npm install && npm run dev
 ```
 
 Open http://localhost:5173 in your browser.
@@ -75,4 +75,4 @@ Column headers after `PreAssignedHours` are ShiftIDs. Values are preference rank
 
 ## License
 
-MIT
+[MIT](LICENSE)

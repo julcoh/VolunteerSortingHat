@@ -45,7 +45,8 @@ export function suggestSwaps(
 
   const problemsNow = validateSchedule({ shifts, volunteers, settings, assignments }).length;
   const good: SwapSuggestion[] = [];
-  for (const option of options) {
+  // Checking a swap means checking the whole schedule, so only the best are tried.
+  for (const option of options.slice(0, 60)) {
     const swapped = assignments.map(a =>
       a === option.give ? { ...a, volunteerName: option.take.volunteerName }
         : a === option.take ? { ...a, volunteerName: name } : a

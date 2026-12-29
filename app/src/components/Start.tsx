@@ -1,0 +1,105 @@
+import { Download, FileSpreadsheet, ListChecks, Play } from 'lucide-react';
+import { useRef, useState } from 'react';
+import { defaultSettings } from '../lib/defaultSettings';
+import { parseExcelFile } from '../lib/parser/excelParser';
+import { useAppStore } from '../store/appStore';
+import { Hat } from './Hat';
+import { Help } from './Help';
+import { Button, Notice, ShortList } from './ui';
+
+const TEMPLATE = '/ShiftSortingHat_InputTemplate.xlsx';
+
+export function Start() {
+  const setData = useAppStore(s => s.setData);
+  const setStep = useAppStore(s => s.setStep);
+  const errors = useAppStore(s => s.parseErrors);
+  const hasData = useAppStore(s => s.shifts.length > 0);
+  const [dragging, setDragging] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const picker = useRef<HTMLInputElement>(null);
+
+  const fail = (message: string) => setData({ shifts: [], volunteers: [], settings: defaultSettings(), errors: [message], warnings: [] });
+
+  const read = async (load: () => Promise<ArrayBuffer>, problem: string) => {
+    setBusy(true);
+    try {
+      setData(parseExcelFile(await load()));
+    } catch {
+      fail(problem);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const open = (file: File | undefined) => {
+    if (!file) return;
+    if (!/\.(xlsx|xlsm|xls|ods)$/i.test(file.name)) {
+      fail(`${file.name} is not an Excel file. Save it as .xlsx and try again.`);
+      return;
+    }
+    void read(() => file.arrayBuffer(), `${file.name} could not be opened. Save it again as .xlsx and try once more.`);
+  };
+
+  const trySample = () => read(async () => {
+    const response = await fetch(TEMPLATE);
+    if (!response.ok) throw new Error('No sample');
+    return response.arrayBuffer();
+  }, 'The sample could not be loaded. Check your connection and try again.');
+
+  return (
+    <>
+      <div className="bg-band text-band-ink">
+        <div className="mx-auto grid max-w-6xl items-center gap-x-12 gap-y-8 px-4 pt-6 pb-12 sm:px-6 md:grid-cols-2 md:pt-10">
+          <div>
+            <h1 className="text-4xl leading-tight font-extrabold sm:text-5xl lg:text-6xl">Fair shifts for your whole crew</h1>
+            <p className="mt-4 max-w-md text-lg">Every slot filled, and everyone gets shifts they asked for. Your file stays on this computer.</p>
+            <div className="mt-6 flex flex-wrap gap-3">
+              <Button icon={Play} onClick={trySample} disabled={busy}>Try a sample</Button>
+              <a href={TEMPLATE} download className="inline-flex min-h-11 items-center gap-2 rounded-lg px-3 font-semibold underline underline-offset-4">
+                <Download aria-hidden className="size-5" />Get the template
+              </a>
+            </div>
+          </div>
+
+          <div
+            onDragOver={e => { e.preventDefault(); setDragging(true); }}
+            onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setDragging(false); }}
+            onDrop={e => { e.preventDefault(); setDragging(false); open(e.dataTransfer.files[0]); }}
+            className={`flex flex-col items-center rounded-3xl border-3 border-dashed px-4 py-6 text-center transition-colors ${
+              dragging ? 'border-action bg-paper text-ink' : 'border-band-ink/50'
+            }`}
+          >
+            <Hat mood={busy ? 'busy' : dragging ? 'eager' : 'still'} className="w-52 sm:w-60" />
+            <p className="mt-3 text-lg font-semibold">Drop your Excel file in the hat</p>
+            <input
+              ref={picker}
+              type="file"
+              accept=".xlsx,.xlsm,.xls,.ods"
+              className="sr-only"
+              tabIndex={-1}
+              aria-hidden
+              onChange={e => { open(e.target.files?.[0]); e.target.value = ''; }}
+            />
+            <Button look="primary" icon={FileSpreadsheet} className="mt-3" disabled={busy} onClick={() => picker.current?.click()}>
+              {busy ? 'Opening' : 'Choose a file'}
+            </Button>
+          </div>
+        </div>
+      </div>
+
+      <div className="mx-auto max-w-3xl space-y-4 px-4 pt-8 sm:px-6">
+        {errors.length > 0 && (
+          <Notice tone="bad" live title="That file needs a fix"><ShortList items={errors} first={6} /></Notice>
+        )}
+        {hasData && errors.length === 0 && (
+          <Notice tone="info" title="Your last file is still open" action={<Button onClick={() => setStep('review')}>Continue</Button>} />
+        )}
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <h2 className="text-lg font-bold">Have answers from a sign-up form?</h2>
+          <Button icon={ListChecks} onClick={() => setStep('convert')}>Turn them into a file</Button>
+        </div>
+      </div>
+      <Help />
+    </>
+  );
+}

@@ -1,137 +1,113 @@
-import { useAppStore } from './store/appStore';
-import { FileUpload } from './components/FileUpload';
+import { Check, Moon, RotateCcw, Sun } from 'lucide-react';
+import { useState } from 'react';
 import { ConvertSignups } from './components/ConvertSignups';
-import { DataReview } from './components/DataReview';
-import { SolvingProgress } from './components/SolvingProgress';
-import { Results } from './components/Results';
+import { HatMark } from './components/Hat';
+import { Results } from './components/results/Results';
+import { Review } from './components/review/Review';
+import { Solving } from './components/Solving';
+import { Start } from './components/Start';
+import { Button, Confirm, IconButton } from './components/ui';
+import { canOpen, useBrowserHistory, useTheme } from './components/useAppEffects';
+import { useAppStore } from './store/appStore';
+import type { AppStep } from './types';
 import { VERSION } from './version';
 
-function DarkModeToggle() {
-  const { darkMode, toggleDarkMode } = useAppStore();
+const PAGES: { step: AppStep; label: string }[] = [
+  { step: 'upload', label: 'Upload' },
+  { step: 'review', label: 'Review' },
+  { step: 'results', label: 'Schedule' }
+];
+
+function Steps() {
+  const step = useAppStore(s => s.step);
+  const setStep = useAppStore(s => s.setStep);
+  // Read so the links update as soon as a page becomes available.
+  useAppStore(s => s.solverResult);
+  const current = step === 'convert' ? 0 : step === 'solving' ? 2 : PAGES.findIndex(p => p.step === step);
 
   return (
-    <button
-      onClick={toggleDarkMode}
-      className="p-2 rounded-lg bg-gray-100 dark:bg-gray-700 hover:bg-gray-200 dark:hover:bg-gray-600 transition-colors"
-      aria-label={darkMode ? 'Switch to light mode' : 'Switch to dark mode'}
-      title={darkMode ? 'Switch to light mode' : 'Switch to dark mode'}
-    >
-      {darkMode ? (
-        <svg className="w-5 h-5 text-yellow-500" fill="currentColor" viewBox="0 0 20 20">
-          <path fillRule="evenodd" d="M10 2a1 1 0 011 1v1a1 1 0 11-2 0V3a1 1 0 011-1zm4 8a4 4 0 11-8 0 4 4 0 018 0zm-.464 4.95l.707.707a1 1 0 001.414-1.414l-.707-.707a1 1 0 00-1.414 1.414zm2.12-10.607a1 1 0 010 1.414l-.706.707a1 1 0 11-1.414-1.414l.707-.707a1 1 0 011.414 0zM17 11a1 1 0 100-2h-1a1 1 0 100 2h1zm-7 4a1 1 0 011 1v1a1 1 0 11-2 0v-1a1 1 0 011-1zM5.05 6.464A1 1 0 106.465 5.05l-.708-.707a1 1 0 00-1.414 1.414l.707.707zm1.414 8.486l-.707.707a1 1 0 01-1.414-1.414l.707-.707a1 1 0 011.414 1.414zM4 11a1 1 0 100-2H3a1 1 0 000 2h1z" clipRule="evenodd" />
-        </svg>
-      ) : (
-        <svg className="w-5 h-5 text-gray-600" fill="currentColor" viewBox="0 0 20 20">
-          <path d="M17.293 13.293A8 8 0 016.707 2.707a8.001 8.001 0 1010.586 10.586z" />
-        </svg>
-      )}
-    </button>
+    <nav aria-label="Steps" className="order-last w-full sm:order-none sm:w-auto">
+      <ol className="flex items-center justify-between gap-1 sm:justify-start">
+        {PAGES.map((page, i) => (
+          <li key={page.step}>
+            <button
+              type="button"
+              disabled={step === 'solving' || !canOpen(page.step)}
+              aria-current={i === current ? 'step' : undefined}
+              onClick={() => setStep(page.step)}
+              className={`flex min-h-11 items-center gap-2 rounded-lg px-3 font-semibold text-band-ink ${
+                i === current ? 'underline decoration-3 underline-offset-6' : 'enabled:hover:underline'
+              }`}
+            >
+              <span aria-hidden className={`flex size-6 items-center justify-center rounded-full border-2 border-current text-sm ${i === current ? 'bg-action text-on-action' : ''}`}>
+                {i < current ? <Check className="size-4" strokeWidth={3} /> : i + 1}
+              </span>
+              {page.label}
+            </button>
+          </li>
+        ))}
+      </ol>
+    </nav>
   );
 }
 
-function App() {
-  const { step, darkMode } = useAppStore();
+function StartOver() {
+  const clearData = useAppStore(s => s.clearData);
+  const [asking, setAsking] = useState(false);
+  return (
+    <>
+      <Button look="quiet" icon={RotateCcw} onClick={() => setAsking(true)} className="text-band-ink hover:bg-transparent hover:underline">
+        <span className="sr-only sm:not-sr-only">Start over</span>
+      </Button>
+      {asking && (
+        <Confirm title="Start over?" action="Start over" onClose={() => setAsking(false)} onConfirm={() => { setAsking(false); clearData(); }}>
+          This clears your data and schedule from this browser. Download anything you want to keep first.
+        </Confirm>
+      )}
+    </>
+  );
+}
+
+export default function App() {
+  const step = useAppStore(s => s.step);
+  const hasData = useAppStore(s => s.shifts.length > 0);
+  const { dark, toggle } = useTheme();
+  useBrowserHistory();
 
   return (
-    <div className={`min-h-screen bg-gray-100 dark:bg-gray-900 ${darkMode ? 'dark' : ''}`}>
-      {/* Header */}
-      <header className="bg-white dark:bg-gray-800 shadow-sm border-b border-gray-200 dark:border-gray-700">
-        <div className="max-w-6xl mx-auto px-6 py-4 flex justify-between items-start">
-          <div>
-            <h1 className="text-2xl font-bold text-gray-800 dark:text-gray-100">
-              Shift Sorting Hat
-            </h1>
-            <p className="text-gray-500 dark:text-gray-400 text-sm">
-              Optimal shift assignments that maximize volunteer happiness
-            </p>
+    <div className="flex min-h-dvh flex-col">
+      <a href="#main" onClick={e => { e.preventDefault(); document.getElementById('main')?.focus(); }}
+        className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:m-2 focus:rounded-lg focus:bg-paper focus:p-3">
+        Skip to content
+      </a>
+      <header className="bg-band text-band-ink">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-6 px-4 py-2 sm:px-6">
+          <p className="flex min-h-11 items-center gap-2 font-display text-lg font-extrabold">
+            <span className="rounded-lg bg-marigold"><HatMark className="size-9" /></span>
+            Shift Sorting Hat
+          </p>
+          <Steps />
+          <div className="ml-auto flex items-center">
+            {hasData && step !== 'solving' && <StartOver />}
+            <IconButton label={dark ? 'Use light colors' : 'Use dark colors'} icon={dark ? Sun : Moon} onClick={toggle} className="hover:bg-transparent" />
           </div>
-          <DarkModeToggle />
         </div>
       </header>
 
-      {/* Progress Steps */}
-      <div className="bg-white dark:bg-gray-800 border-b border-gray-200 dark:border-gray-700">
-        <div className="max-w-6xl mx-auto px-6 py-3">
-          <div className="flex items-center gap-2 text-sm">
-            <StepIndicator
-              number={1}
-              label="Upload"
-              active={step === 'upload' || step === 'convert'}
-              complete={step !== 'upload' && step !== 'convert'}
-            />
-            <StepDivider />
-            <StepIndicator
-              number={2}
-              label="Review"
-              active={step === 'review'}
-              complete={step === 'solving' || step === 'results'}
-            />
-            <StepDivider />
-            <StepIndicator
-              number={3}
-              label="Optimize"
-              active={step === 'solving'}
-              complete={step === 'results'}
-            />
-            <StepDivider />
-            <StepIndicator
-              number={4}
-              label="Results"
-              active={step === 'results'}
-              complete={false}
-            />
-          </div>
-        </div>
-      </div>
-
-      {/* Main Content */}
-      <main className="py-8">
-        {step === 'upload' && <FileUpload />}
+      <main id="main" tabIndex={-1} className="flex-1 outline-none">
+        {step === 'upload' && <Start />}
         {step === 'convert' && <ConvertSignups />}
-        {step === 'review' && <DataReview />}
-        {step === 'solving' && <SolvingProgress />}
+        {step === 'review' && <Review />}
+        {step === 'solving' && <Solving />}
         {step === 'results' && <Results />}
       </main>
 
-      {/* Footer */}
-      <footer className="bg-white dark:bg-gray-800 border-t border-gray-200 dark:border-gray-700 mt-auto">
-        <div className="max-w-6xl mx-auto px-6 py-4 flex justify-between items-center text-gray-500 dark:text-gray-400 text-sm">
-          <span>Shift Sorting Hat - Fair shift assignments through optimization</span>
-          <span className="text-gray-400 dark:text-gray-500">v{VERSION}</span>
+      <footer className="mt-12 border-t border-line">
+        <div className="mx-auto flex max-w-6xl flex-wrap justify-between gap-x-6 gap-y-1 px-4 py-5 text-sm text-soft sm:px-6">
+          <a className="underline underline-offset-2 hover:text-ink" href="https://github.com/julcoh/VolunteerSortingHat">Source code on GitHub</a>
+          <span>Version {VERSION}</span>
         </div>
       </footer>
     </div>
   );
 }
-
-function StepIndicator({
-  number,
-  label,
-  active,
-  complete
-}: {
-  number: number;
-  label: string;
-  active: boolean;
-  complete: boolean;
-}) {
-  return (
-    <div className={`flex items-center gap-2 ${active ? 'text-blue-600 dark:text-blue-400' : complete ? 'text-green-600 dark:text-green-400' : 'text-gray-400 dark:text-gray-500'}`}>
-      <div className={`
-        w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold
-        ${active ? 'bg-blue-600 text-white' : complete ? 'bg-green-600 text-white' : 'bg-gray-200 dark:bg-gray-600 text-gray-500 dark:text-gray-400'}
-      `}>
-        {complete ? '✓' : number}
-      </div>
-      <span className={`font-medium ${active ? 'text-blue-600 dark:text-blue-400' : complete ? 'text-green-600 dark:text-green-400' : 'text-gray-400 dark:text-gray-500'}`}>
-        {label}
-      </span>
-    </div>
-  );
-}
-
-function StepDivider() {
-  return <div className="w-8 h-px bg-gray-300 dark:bg-gray-600" />;
-}
-
-export default App;

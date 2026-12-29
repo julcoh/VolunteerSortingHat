@@ -132,7 +132,8 @@ export const useAppStore = create<AppState>()(
 
         setData: data => {
           if (data.errors.length > 0) {
-            set({ ...emptyWork(), parseErrors: data.errors, parseWarnings: data.warnings });
+            // Leave any work already open alone: a bad file should not cost a good one.
+            set({ parseErrors: data.errors, step: 'upload' });
             return;
           }
           const { recommended, ranges } = detectedFields(data.volunteers, data.shifts);
@@ -177,7 +178,8 @@ export const useAppStore = create<AppState>()(
             // Hand edits belonged to the old schedule. Pins carry over: they
             // are what the new one was built around.
             manualAssignments: null,
-            step: usable ? 'results' : state.step
+            // A run that found nothing returns to Review, which says why.
+            step: usable ? 'results' : state.step === 'solving' ? 'review' : state.step
           };
         }),
 

@@ -1,11 +1,17 @@
-import { Disclosure } from './ui';
+import { ArrowLeft } from 'lucide-react';
+import { useEffect, useRef, type ReactNode } from 'react';
+import { getSatisfactionWeight } from '../lib/dataModel';
+import { ordinal } from '../lib/placement';
+import { useAppStore, type HelpSection } from '../store/appStore';
+import type { AppStep } from '../types';
+import { Button, Disclosure } from './ui';
 
 const SHIFT_COLUMNS: [name: string, meaning: string, example: string][] = [
   ['ShiftID', 'A different one for each shift', '12'],
   ['Date', 'The day it starts', '2026-08-29'],
   ['Role', 'What the job is', 'Kitchen'],
-  ['StartTime', '', '9:00 PM'],
-  ['EndTime', 'Earlier than the start means the next day', '1:00 AM'],
+  ['StartTime', 'When it starts', '9:00 PM'],
+  ['EndTime', 'When it ends. Earlier than the start means the next day', '1:00 AM'],
   ['Capacity', 'People needed', '3'],
   ['Hours', 'What it counts for. An unpopular job can count for more than its length', '2']
 ];
@@ -30,8 +36,8 @@ const OPTIONAL_PEOPLE_COLUMNS: [name: string, meaning: string, example: string][
 
 function Columns({ title, rows }: { title: string; rows: [string, string, string][] }) {
   return (
-    <div className="overflow-x-auto">
-      <table className="w-full text-left text-sm">
+    <div>
+      <table className="w-full text-left text-sm max-[23rem]:wrap-anywhere">
         <caption className="pb-1 text-left text-base font-semibold text-ink">{title}</caption>
         <thead className="sr-only">
           <tr><th scope="col">Column</th><th scope="col">Meaning</th><th scope="col">Example</th></tr>
@@ -41,7 +47,7 @@ function Columns({ title, rows }: { title: string; rows: [string, string, string
             <tr key={name} className="border-t border-line align-top">
               <th scope="row" className="py-2 pr-4 font-semibold text-ink">{name}</th>
               <td className="py-2 pr-4">{meaning}</td>
-              <td className="py-2 whitespace-nowrap">{example}</td>
+              <td className="py-2 whitespace-nowrap max-[23rem]:whitespace-normal">{example}</td>
             </tr>
           ))}
         </tbody>
@@ -50,40 +56,234 @@ function Columns({ title, rows }: { title: string; rows: [string, string, string
   );
 }
 
-export function Help() {
+const BACK_TO: Record<AppStep, string> = {
+  upload: 'Back to start',
+  convert: 'Back to your answers',
+  review: 'Back to review',
+  solving: 'Back to sorting',
+  results: 'Back to your schedule'
+};
+
+const PARTS = [
+  ['journey', 'What happens to your file'],
+  ['sorting', 'How the hat decides'],
+  ['questions', 'Common questions'],
+  ['file', 'What goes in the file']
+] as const;
+type Part = (typeof PARTS)[number][0];
+
+function goTo(part: Part) {
+  const heading = document.getElementById(`help-${part}`);
+  heading?.scrollIntoView();
+  heading?.focus({ preventScroll: true });
+}
+
+function Section({ part, children }: { part: Part; children: ReactNode }) {
   return (
-    <section aria-labelledby="help" className="mx-auto max-w-3xl px-4 pt-12 sm:px-6">
-      <h2 id="help" className="text-2xl font-bold">How it works</h2>
-      <div className="mt-3">
-        <Disclosure title="How shifts are shared out">
-          <ol className="list-decimal space-y-2 pl-5">
-            <li>Every slot is filled, within your limits on hours and shifts.</li>
-            <li>The least lucky person gets the best deal possible. Each person is scored on their average choice, so working more shifts does not make someone look happier.</li>
-            <li>Everyone else gets their top choices where they can, and back-to-back shifts are avoided.</li>
-          </ol>
-          <p>Nobody is double-booked, or put on a shift they cannot work.</p>
-          <p>If your limits make it impossible to fill everything, they are loosened as little as possible and the schedule says exactly how.</p>
-        </Disclosure>
-        <Disclosure title="What goes in the file">
-          <p>An Excel file with two sheets, <strong className="text-ink">Shifts</strong> and <strong className="text-ink">Prefs</strong>. The template has both.</p>
-          <Columns title="Shifts, one row each" rows={SHIFT_COLUMNS} />
-          <Columns title="Shifts, if you need them" rows={OPTIONAL_SHIFT_COLUMNS} />
-          <Columns title="Prefs, one row per person" rows={PEOPLE_COLUMNS} />
-          <Columns title="Prefs, if you need them" rows={OPTIONAL_PEOPLE_COLUMNS} />
-          <p>Include people who sent no preferences, with their row left blank. They are placed wherever they fit and left out of the scores.</p>
-        </Disclosure>
-        <Disclosure title="Blocks">
-          <p>Give several shifts the same Block name to treat them as a group. On the Review page, choose whether everyone takes one, or nobody takes more than a set number.</p>
-          <p>If a block has fewer slots than people, “everyone takes one” cannot hold, so it fills like any other shifts.</p>
-        </Disclosure>
-        <Disclosure title="Changing the schedule">
-          <p>Select anyone on the schedule to move them, swap them or take them off. You are told what each change breaks.</p>
-          <p>Pin the assignments you want to keep, then sort again to rebuild everything else around them.</p>
-        </Disclosure>
-        <Disclosure title="Your data">
-          <p>Everything happens in your browser. Nothing is uploaded, and there are no accounts or trackers. Your work is saved in this browser until you start over, so do that on a shared computer.</p>
-        </Disclosure>
-      </div>
+    <section aria-labelledby={`help-${part}`}>
+      <h2 id={`help-${part}`} tabIndex={-1} className="scroll-mt-6 text-2xl font-bold outline-none sm:text-3xl">
+        {PARTS.find(([id]) => id === part)![1]}
+      </h2>
+      <div className="mt-4 space-y-4">{children}</div>
     </section>
+  );
+}
+
+function Point({ title, children }: { title: string; children: ReactNode }) {
+  return <li className="pl-2 marker:font-bold"><strong>{title}</strong> <span className="text-soft">{children}</span></li>;
+}
+
+function Facts({ caption, rows }: { caption: string; rows: [string, string][] }) {
+  return (
+    <table className="w-full max-w-md text-left">
+      <caption className="pb-1 text-left font-semibold text-ink">{caption}</caption>
+      <tbody>
+        {rows.map(([name, value]) => (
+          <tr key={name} className="border-t border-line">
+            <th scope="row" className="py-1.5 pr-4 font-normal">{name}</th>
+            <td className="py-1.5 text-right font-semibold whitespace-nowrap text-ink tabular-nums">{value}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+const score = (rank: number) => {
+  const value = getSatisfactionWeight(rank);
+  return Number.isInteger(value) ? String(value) : value.toFixed(2);
+};
+
+/** The numbers behind the promises. Kept closed until someone wants them. */
+function Details() {
+  return (
+    <div className="pt-4">
+      <h3 className="text-xl font-bold">The details</h3>
+      <Disclosure title="How choices are scored">
+        <Facts
+          caption="Score for each shift"
+          rows={[...[1, 2, 3, 4, 5, 6, 7].map((rank): [string, string] => [`${ordinal(rank)} choice`, score(rank)]), ['Not on their list', '0']]}
+        />
+        <p>Lower choices keep shrinking but always beat a shift someone never asked for.</p>
+        <p>A person’s score is the average over their shifts. A first and a fourth choice average 3.5. Using the average means that working more shifts does not make someone look happier.</p>
+      </Disclosure>
+      <Disclosure title="How the least lucky person is helped">
+        <p>The hat finds one schedule that works and notes the lowest score in it. Then it asks whether there is a schedule where everyone scores higher, and keeps narrowing down until it finds the highest floor that still fills every slot.</p>
+        <p>That floor is locked in. Nothing done afterwards for anyone else can push a person below it.</p>
+        <p>People who sent no preferences are left out of this, since any shift would score 0 for them. So is anyone you pinned to a shift.</p>
+      </Disclosure>
+      <Disclosure title="How favorites are weighed against rest">
+        <p>With the floor locked in, the hat looks for the highest total score. Each back-to-back pair of shifts takes 10 off, as much as two first choices add. So one is only used when avoiding it would cost more than that, or when there is no other way.</p>
+        <p>You choose how much rest counts as enough, and you can forbid back-to-backs altogether.</p>
+      </Disclosure>
+      <Disclosure title="How the suggested rules are worked out">
+        <p>All the hours that need covering, divided by the number of people, gives the fair share. The suggested range is about an hour and a half wide with the fair share in the middle, so nobody works much more than anyone else. Hours someone already worked count toward theirs.</p>
+        <p>The promise that everyone gets one of their top choices starts at their top 5. It goes deeper only if the wish lists overlap too much for that to be possible.</p>
+      </Disclosure>
+      <Disclosure title="What gives way when the rules are too tight">
+        <p>Filling every slot comes first. If your rules make that impossible, they are loosened in this order, stopping as soon as a full schedule is found:</p>
+        <ol className="list-decimal space-y-1 pl-5">
+          <li>Up to 3 more hours per person</li>
+          <li>One of their top choices becomes one of a longer list, then any shift</li>
+          <li>Half the least hours, with more hours and shifts allowed</li>
+          <li>No least hours</li>
+        </ol>
+        <p>The schedule tells you what was loosened. Some things never give way: double-booking, shifts people cannot work, block rules, and back-to-backs if you chose “Never”. If no schedule can work within those, you are told what is in the way.</p>
+      </Disclosure>
+      <Disclosure title="How well it does">
+        <p>We made up 51 events with 20 to 80 people and 55 to 338 slots, and sorted them all. In some, wishes were spread out. In others, everyone wanted the same few shifts.</p>
+        <Facts
+          caption="Results over 51 test events"
+          rows={[
+            ['Events with every slot filled', '51 of 51'],
+            ['People who got one of their top three', '100%'],
+            ['People who got their first choice, on average', '84%'],
+            ['Lowest score in a typical event', '2.25 of 5'],
+            ['Lowest score in the hardest event', '1.67 of 5'],
+            ['Biggest gap in hours between two people', '1.5'],
+            ['Typical time to sort', '6 seconds'],
+            ['Longest time to sort', '59 seconds']
+          ]}
+        />
+        <p>The more people want the same shifts, the lower the scores and the longer the wait. The number of people matters less.</p>
+      </Disclosure>
+      <Disclosure title="Is it really the best schedule?">
+        <p>Very nearly. This is a well-studied kind of math problem called integer programming: every pairing of a person and a shift is a yes or a no, and the rules limit which can be yes together. It is solved by <a className="underline underline-offset-2" href="https://highs.dev">HiGHS</a>, a respected open-source solver that can prove how close an answer is to the best.</p>
+        <p>The last step stops once the total score is proven to be within 1% of the best possible. Each step also has a time limit, and the whole run stops after about 4 minutes. If a limit is reached, you get the best schedule found so far, and the page says so. That happened in 3 of the 51 test events.</p>
+      </Disclosure>
+    </div>
+  );
+}
+
+export function Help({ section }: { section: HelpSection }) {
+  const step = useAppStore(s => s.step);
+  const closeHelp = useAppStore(s => s.closeHelp);
+  const title = useRef<HTMLHeadingElement>(null);
+
+  useEffect(() => {
+    if (section === 'file') {
+      goTo('file');
+      return;
+    }
+    window.scrollTo(0, 0);
+    title.current?.focus({ preventScroll: true });
+  }, [section]);
+
+  return (
+    <div className="mx-auto max-w-6xl px-4 pt-6 sm:px-6">
+      <Button look="quiet" icon={ArrowLeft} onClick={closeHelp} className="-ml-4">{BACK_TO[step]}</Button>
+      <h1 ref={title} tabIndex={-1} className="mt-4 text-4xl font-extrabold outline-none sm:text-5xl">How it works</h1>
+      <p className="mt-3 max-w-2xl text-lg">You bring the shifts and everyone’s wish lists. The hat tries to find the schedule that is fairest to everybody, not just to whoever signed up first.</p>
+
+      <div className="mt-8 gap-12 lg:grid lg:grid-cols-[14rem_minmax(0,48rem)]">
+        <nav aria-label="On this page">
+          <ul className="lg:sticky lg:top-6">
+            {PARTS.map(([part, name]) => (
+              <li key={part}>
+                <a
+                  href="#help"
+                  onClick={e => { e.preventDefault(); goTo(part); }}
+                  className="flex min-h-11 items-center font-semibold underline decoration-line decoration-2 underline-offset-4 hover:decoration-current"
+                >
+                  {name}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </nav>
+
+        <div className="mt-10 space-y-14 lg:mt-0">
+          <Section part="journey">
+            <ol className="list-decimal space-y-3 pl-5">
+              <Point title="It is read and checked.">You are told about anything that would spoil the schedule, like a name that appears twice, a time that makes no sense, or a shift too few people can work.</Point>
+              <Point title="You set the rules.">How many hours and shifts each person should get, and how much rest between them. Good starting values are worked out from your event.</Point>
+              <Point title="The hat sorts.">It looks at everyone’s wishes together and builds the whole schedule at once. Most events take seconds.</Point>
+              <Point title="You have the last word.">Move, swap or pin anyone, then download the schedule, sign-in sheets, personal schedules and calendar files.</Point>
+            </ol>
+            <p>All of this happens in your browser. Your file is never uploaded.</p>
+          </Section>
+
+          <Section part="sorting">
+            <p>It cares about three things, in this order:</p>
+            <ol className="list-decimal space-y-3 pl-5">
+              <Point title="Every slot is filled.">Nobody is double-booked, or put on a shift they cannot work.</Point>
+              <Point title="The least lucky person does as well as possible.">Somebody always gets the shortest straw. The hat makes that straw as long as it can.</Point>
+              <Point title="Then, as many favorites as possible.">Top choices are handed out wherever they do not make things worse for the least lucky, and back-to-back shifts are avoided.</Point>
+            </ol>
+            <Details />
+          </Section>
+
+          <Section part="questions">
+            <div>
+              <Disclosure title="Why did someone get a shift they did not ask for?">
+                <p>Every slot has to be filled, and some shifts are on nobody’s list. The hat spreads those out, and pairs them with better ones where it can. Longer wish lists help: the more shifts people rank, the more it has to work with.</p>
+              </Disclosure>
+              <Disclosure title="How many shifts should people rank?">
+                <p>At least five, and more if they are willing. Ask them to mark shifts they cannot work with an X. A blank means “no preference”, so they may still be given it.</p>
+              </Disclosure>
+              <Disclosure title="What if someone never sent their preferences?">
+                <p>Keep them in the file with the row left blank. They get their share of the hours, wherever they fit.</p>
+              </Disclosure>
+              <Disclosure title="Can I change the schedule afterwards?">
+                <p>Yes. Select anyone on the schedule to move them, swap them or take them off. You are told if a change breaks a rule, and you can undo it.</p>
+                <p>If someone drops out or a shift changes, pin what you want to keep and sort again. Everything else is rebuilt around the pins.</p>
+              </Disclosure>
+              <Disclosure title="Can I keep two friends on the same shift?">
+                <p>There is no rule for that yet. You can move them together by hand and pin them, then sort again.</p>
+              </Disclosure>
+              <Disclosure title="Can everyone be made to take a turn at something?">
+                <p>Yes, with blocks. Give those shifts the same name in the Block column. Then, on the Review page, choose whether everyone takes one, or nobody takes more than a set number.</p>
+                <p>If a block has fewer slots than there are people, “everyone takes one” cannot hold, so its shifts are filled like any others.</p>
+              </Disclosure>
+              <Disclosure title="Can an unpopular job count for more?">
+                <p>Yes. The Hours column is what a shift counts for, not how long it lasts. A 15-minute trash run can count for 2 hours.</p>
+              </Disclosure>
+              <Disclosure title="Will I get the same schedule twice?">
+                <p>Sorting the same data with the same rules normally gives the same schedule. “Sort again” looks for a different one that is just as fair.</p>
+              </Disclosure>
+              <Disclosure title="How big can my event be?">
+                <p>It is tested with up to 80 people and about 340 slots. Bigger events should work, but may take longer or reach the time limit.</p>
+              </Disclosure>
+              <Disclosure title="Where is my data kept?">
+                <p>Only in this browser, so your work is still there if you close the page. There are no accounts or trackers. “Start over” erases it, so use that when you finish on a shared computer.</p>
+              </Disclosure>
+              <Disclosure title="What does it cost?">
+                <p>Nothing. It is free and open source, so anyone can check how it works or run their own copy. The link is at the bottom of the page.</p>
+              </Disclosure>
+            </div>
+          </Section>
+
+          <Section part="file">
+            <p>An Excel file with two sheets, <strong>Shifts</strong> and <strong>Prefs</strong>. The template on the first page has both.</p>
+            <div className="space-y-8 text-soft">
+              <Columns title="Shifts, one row each" rows={SHIFT_COLUMNS} />
+              <Columns title="Shifts, if you need them" rows={OPTIONAL_SHIFT_COLUMNS} />
+              <Columns title="Prefs, one row per person" rows={PEOPLE_COLUMNS} />
+              <Columns title="Prefs, if you need them" rows={OPTIONAL_PEOPLE_COLUMNS} />
+            </div>
+          </Section>
+        </div>
+      </div>
+    </div>
   );
 }

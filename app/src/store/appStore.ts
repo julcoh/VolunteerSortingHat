@@ -7,6 +7,9 @@ import { detectOptimalSettings } from '../lib/solver/feasibilityChecker';
 import type { ProgressInfo } from '../lib/solver/shiftSolver';
 import { browserStorage, replacer, reviver } from './persistence';
 
+/** Where on the help page to start. */
+export type HelpSection = 'top' | 'file';
+
 interface AppState {
   /** Null follows the device's own light or dark setting. */
   darkMode: boolean | null;
@@ -14,6 +17,11 @@ interface AppState {
 
   step: AppStep;
   setStep: (step: AppStep) => void;
+
+  /** The help page sits on top of whatever is open, so nothing underneath is lost. */
+  help: HelpSection | null;
+  openHelp: (section?: HelpSection) => void;
+  closeHelp: () => void;
 
   shifts: Shift[];
   volunteers: Volunteer[];
@@ -109,7 +117,8 @@ const emptyWork = () => ({
   resultStale: false,
   manualAssignments: null,
   locked: [] as Assignment[],
-  step: 'upload' as AppStep
+  step: 'upload' as AppStep,
+  help: null as HelpSection | null
 });
 
 export const useAppStore = create<AppState>()(
@@ -128,7 +137,9 @@ export const useAppStore = create<AppState>()(
         setDarkMode: darkMode => set({ darkMode }),
 
         ...emptyWork(),
-        setStep: step => set({ step }),
+        setStep: step => set({ step, help: null }),
+        openHelp: (section = 'top') => set({ help: section }),
+        closeHelp: () => set({ help: null }),
 
         setData: data => {
           if (data.errors.length > 0) {

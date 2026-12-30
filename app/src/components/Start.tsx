@@ -1,10 +1,11 @@
-import { Download, FileSpreadsheet, ListChecks, Play } from 'lucide-react';
+import { Download, FileSpreadsheet, Play } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { defaultSettings } from '../lib/defaultSettings';
 import { parseExcelFile } from '../lib/parser/excelParser';
 import { useAppStore } from '../store/appStore';
 import { Hat } from './Hat';
-import { Help } from './Help';
+import { Story } from './Story';
+import { showHelp } from './useAppEffects';
 import { Button, Notice, ShortList } from './ui';
 
 const TEMPLATE = '/ShiftSortingHat_InputTemplate.xlsx';
@@ -52,7 +53,10 @@ export function Start() {
         <div className="mx-auto grid max-w-6xl items-center gap-x-12 gap-y-8 px-4 pt-6 pb-12 sm:px-6 md:grid-cols-2 md:pt-10">
           <div>
             <h1 className="text-4xl leading-tight font-extrabold sm:text-5xl lg:text-6xl">Fair shifts for your whole crew</h1>
-            <p className="mt-4 max-w-md text-lg">Every slot filled, and everyone gets shifts they asked for. Your file stays on this computer.</p>
+            <p className="mt-4 max-w-lg text-lg">
+              Running a camp, a festival or a fundraiser? Tell the hat which shifts need people and who wants what. It
+              fills every slot, shares the good shifts around, and saves you the spreadsheet wrangling.
+            </p>
             <div className="mt-6 flex flex-wrap gap-3">
               <Button icon={Play} onClick={trySample} disabled={busy}>Try a sample</Button>
               <a href={TEMPLATE} download className="inline-flex min-h-11 items-center gap-2 rounded-lg px-3 font-semibold underline underline-offset-4">
@@ -83,23 +87,21 @@ export function Start() {
             <Button look="primary" icon={FileSpreadsheet} className="mt-3" disabled={busy} onClick={() => picker.current?.click()}>
               {busy ? 'Opening' : 'Choose a file'}
             </Button>
+            <p className="mt-3 text-sm">It never leaves this computer.</p>
+            <button type="button" onClick={() => showHelp('file')} className="min-h-11 px-2 font-semibold underline underline-offset-4">What goes in the file?</button>
           </div>
         </div>
       </div>
 
-      <div className="mx-auto max-w-3xl space-y-4 px-4 pt-8 sm:px-6">
+      <div className="mx-auto max-w-3xl space-y-4 px-4 not-empty:pt-8 sm:px-6">
         {errors.length > 0 && (
           <Notice tone="bad" live title="That file needs a fix"><ShortList items={errors} first={6} /></Notice>
         )}
         {hasData && errors.length === 0 && (
           <Notice tone="info" title="Your last file is still open" action={<Button onClick={() => setStep('review')}>Continue</Button>} />
         )}
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <h2 className="text-lg font-bold">Have answers from a sign-up form?</h2>
-          <Button icon={ListChecks} onClick={() => setStep('convert')}>Turn them into a file</Button>
-        </div>
       </div>
-      <Help />
+      <Story />
     </>
   );
 }

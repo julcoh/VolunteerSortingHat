@@ -1,13 +1,14 @@
-import { Check, Moon, RotateCcw, Sun } from 'lucide-react';
+import { Check, CircleQuestionMark, Moon, RotateCcw, Sun } from 'lucide-react';
 import { useState } from 'react';
 import { ConvertSignups } from './components/ConvertSignups';
 import { HatMark } from './components/Hat';
+import { Help } from './components/Help';
 import { Results } from './components/results/Results';
 import { Review } from './components/review/Review';
 import { Solving } from './components/Solving';
 import { Start } from './components/Start';
 import { Button, Confirm, IconButton } from './components/ui';
-import { canOpen, useBrowserHistory, useTheme } from './components/useAppEffects';
+import { canOpen, showHelp, useBrowserHistory, useTheme } from './components/useAppEffects';
 import { useAppStore } from './store/appStore';
 import type { AppStep } from './types';
 import { VERSION } from './version';
@@ -23,7 +24,8 @@ function Steps() {
   const setStep = useAppStore(s => s.setStep);
   // Read so the links update as soon as a page becomes available.
   useAppStore(s => s.solverResult);
-  const current = step === 'convert' ? 0 : step === 'solving' ? 2 : PAGES.findIndex(p => p.step === step);
+  const help = useAppStore(s => s.help !== null);
+  const current = help ? -1 : step === 'convert' ? 0 : step === 'solving' ? 2 : PAGES.findIndex(p => p.step === step);
 
   return (
     <nav aria-label="Steps" className="order-last w-full sm:order-none sm:w-auto">
@@ -35,7 +37,7 @@ function Steps() {
               disabled={step === 'solving' || !canOpen(page.step)}
               aria-current={i === current ? 'step' : undefined}
               onClick={() => setStep(page.step)}
-              className="group flex min-h-11 items-center gap-2 rounded-lg px-2 font-semibold text-band-ink sm:px-3"
+              className="group flex min-h-11 items-center gap-2 rounded-lg px-2 font-semibold text-band-ink max-[23rem]:gap-1.5 max-[23rem]:px-0 max-[23rem]:text-sm sm:px-3"
             >
               <span aria-hidden className={`flex size-6 items-center justify-center rounded-full border-2 border-current text-sm ${i === current ? 'bg-action text-on-action' : ''}`}>
                 {i < current ? <Check className="size-4" strokeWidth={3} /> : i + 1}
@@ -69,6 +71,7 @@ function StartOver() {
 export default function App() {
   const step = useAppStore(s => s.step);
   const hasData = useAppStore(s => s.shifts.length > 0);
+  const help = useAppStore(s => s.help);
   const { dark, toggle } = useTheme();
   useBrowserHistory();
 
@@ -79,25 +82,32 @@ export default function App() {
         Skip to content
       </a>
       <header className="bg-band text-band-ink">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-6 px-4 py-2 sm:px-6">
-          <p className="flex min-h-11 items-center gap-2 font-display text-lg font-extrabold">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-1 px-4 py-2 sm:gap-x-6 sm:px-6">
+          <p className="flex min-h-11 items-center gap-2 font-display text-base sm:text-lg font-extrabold">
             <span className="rounded-lg bg-marigold"><HatMark className="size-9" /></span>
             Shift Sorting Hat
           </p>
           <Steps />
           <div className="ml-auto flex items-center">
             {hasData && step !== 'solving' && <StartOver />}
+            <Button look="quiet" icon={CircleQuestionMark} aria-current={help ? 'page' : undefined} onClick={() => showHelp()} className="px-3 text-band-ink hover:bg-transparent hover:underline sm:px-4">
+              <span className="sr-only lg:not-sr-only">How it works</span>
+            </Button>
             <IconButton label={dark ? 'Use light colors' : 'Use dark colors'} icon={dark ? Sun : Moon} onClick={toggle} className="hover:bg-transparent" />
           </div>
         </div>
       </header>
 
       <main id="main" tabIndex={-1} className="flex-1 outline-none">
-        {step === 'upload' && <Start />}
-        {step === 'convert' && <ConvertSignups />}
-        {step === 'review' && <Review />}
-        {step === 'solving' && <Solving />}
-        {step === 'results' && <Results />}
+        {help && <Help section={help} />}
+        {/* Hidden rather than removed, so half-finished work is still there after. */}
+        <div hidden={help !== null}>
+          {step === 'upload' && <Start />}
+          {step === 'convert' && <ConvertSignups />}
+          {step === 'review' && <Review />}
+          {step === 'solving' && <Solving />}
+          {step === 'results' && <Results />}
+        </div>
       </main>
 
       <footer className="mt-12 border-t border-line">

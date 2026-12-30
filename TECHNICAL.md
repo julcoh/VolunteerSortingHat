@@ -73,11 +73,11 @@ dropped, as it invented groups nobody meant.
 ## The model
 
 Binary `x[person, shift]`, with these always enforced: every shift filled
-exactly, no overlaps, nobody on a shift they cannot work, pins kept.
+exactly, no overlaps, nobody on a shift they cannot work, block rules, no
+back-to-backs when those are forbidden, pins kept.
 
 Rules that can give way: hours within `[min, min + maxOver]` less hours already
-worked, shifts per person, block rules, one of the top N, and no back-to-backs
-when those are forbidden. Someone who cannot reach the minimum in the time they
+worked, shifts per person, and one of the top N. Someone who cannot reach the minimum in the time they
 are there is only asked for what they can reach.
 
 `shiftSolver.ts` works in three steps:
@@ -156,6 +156,12 @@ Pins (`locked`) survive sorting again and override every rule. Changing data or
 settings after a run sets `resultStale`.
 
 `useBrowserHistory` ties pages to the browser's Back button.
+
+`help` opens the help page over whatever page is open, which stays mounted but
+hidden. A half-finished conversion or a run in progress is therefore not lost.
+The figures quoted on that page (`Help.tsx`) come from the benchmark and the
+constants in `shiftSolver.ts`, so change them together. The front page example
+is checked against the real optimizer by `example.test.ts`.
 
 ## Interface
 

@@ -9,6 +9,7 @@ const env: Env = {
 const good = { message: ' Lovely hat ', email: '', token: 'person', version: '0.2.036' };
 const calls: { url: string; body: string }[] = [];
 let person = true;
+let refusal = 'invalid-input-response';
 let mail: () => Response;
 
 const post = (body: unknown, options: { env?: Env; origin?: string | null } = {}) => onRequestPost({
@@ -24,11 +25,12 @@ const emails = () => calls.filter(c => c.url.includes('/email/')).map(c => JSON.
 beforeEach(() => {
   calls.length = 0;
   person = true;
+  refusal = 'invalid-input-response';
   mail = () => Response.json({ success: true, result: { delivered: ['owner@example.com'], permanent_bounces: [] } });
   vi.spyOn(console, 'error').mockImplementation(() => {});
   vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
     calls.push({ url, body: String(init.body) });
-    return url.includes('siteverify') ? Response.json({ success: person }) : mail();
+    return url.includes('siteverify') ? Response.json({ success: person, 'error-codes': person ? [] : [refusal] }) : mail();
   });
 });
 afterEach(() => {
@@ -72,25 +74,39 @@ describe('sending feedback', () => {
     expect(calls).toEqual([]);
   });
 
-  it('never says what went wrong behind the scenes', async () => {
-    for (const reply of [
-      () => Response.json({ success: false, errors: [{ code: 10101, message: 'owner@example.com' }] }, { status: 401 }),
-      () => Response.json({ success: true, result: { permanent_bounces: ['owner@example.com'] } }),
-      () => new Response('<html>'),
-      () => { throw new Error('owner@example.com'); }
-    ]) {
+  it('gives a code for what went wrong, and nothing else', async () => {
+    const replies: [string, () => Response][] = [
+      ['email-10101', () => Response.json({ success: false, errors: [{ code: 10101, message: 'owner@example.com' }] }, { status: 401 })],
+      ['email-bounced', () => Response.json({ success: true, result: { permanent_bounces: ['owner@example.com'] } })],
+      ['email-http-500', () => new Response('<html>owner@example.com', { status: 500 })],
+      ['email-no-answer', () => { throw new Error('owner@example.com'); }]
+    ];
+    for (const [code, reply] of replies) {
       mail = reply;
       const response = await post(good);
       expect(response.status).toBe(502);
-      expect(await response.text()).toBe('{"problem":"unavailable"}');
+      expect(await response.text()).toBe(`{"problem":"unavailable","code":"${code}"}`);
     }
   });
 
   it('names a setting that is missing, and shows no values', async () => {
     const response = await post(good, { env: { ...env, FEEDBACK_TO: undefined, EMAIL_API_TOKEN: '' } });
     expect(response.status).toBe(503);
-    expect(await response.text()).toBe('{"problem":"unavailable","missing":["FEEDBACK_TO","EMAIL_API_TOKEN"]}');
+    expect(await response.text()).toBe('{"problem":"unavailable","code":"setup","missing":["FEEDBACK_TO","EMAIL_API_TOKEN"]}');
     expect(calls).toEqual([]);
+  });
+
+  it('does not blame the visitor for a wrong secret', async () => {
+    person = false;
+    refusal = 'invalid-input-secret';
+    expect(await (await post(good)).json()).toEqual({ problem: 'unavailable', code: 'check-secret' });
+    expect(emails()).toEqual([]);
+  });
+
+  it('forgives a space or line break around a setting', async () => {
+    await post(good, { env: { ...env, FEEDBACK_TO: ' owner@example.com\n', CLOUDFLARE_ACCOUNT_ID: 'account\n' } });
+    expect(emails()[0].to).toBe('owner@example.com');
+    expect(calls[1].url).toContain('/accounts/account/email/');
   });
 });
 

@@ -260,3 +260,9 @@ These are set in the Pages project, for both Production and Preview:
 `CLOUDFLARE_ACCOUNT_ID`. If one is missing, the form says the message could not
 be sent, and the function's reply and log name it. Someone running their own copy also
 has to change `SITE_KEY` in `BotCheck.tsx`.
+
+A failed send shows a code: `setup` (a setting is missing), `check-secret`
+(`TURNSTILE_SECRET` is wrong), or `email-` and Cloudflare's own number, listed
+under "Error responses" in its Email Sending REST API documentation. The common
+ones are 10101 (token not valid), 10102 (token lacks permission), 10204 (sender
+domain not set up) and 10208 (inbox not confirmed).

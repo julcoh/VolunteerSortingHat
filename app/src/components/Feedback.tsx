@@ -15,18 +15,20 @@ const PROBLEMS: Record<Problem, string> = {
   blocked: 'The bot check could not load. An ad blocker may be stopping it.'
 };
 
-async function post(feedback: Feedback): Promise<Problem | null> {
+interface Failure { problem: Problem; code?: string }
+
+async function post(feedback: Feedback): Promise<Failure | null> {
   try {
     const response = await fetch('/api/feedback', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(feedback)
     });
-    const result = await response.json().catch(() => ({})) as { ok?: boolean; problem?: FeedbackProblem };
+    const result = await response.json().catch(() => ({})) as { ok?: boolean; problem?: FeedbackProblem; code?: string };
     if (response.ok && result.ok) return null;
-    return result.problem && result.problem in PROBLEMS ? result.problem : 'unavailable';
+    return { problem: result.problem && result.problem in PROBLEMS ? result.problem : 'unavailable', code: result.code };
   } catch {
-    return 'offline';
+    return { problem: 'offline' };
   }
 }
 
@@ -39,7 +41,7 @@ export function FeedbackLink({ dark }: { dark: boolean }) {
   const [token, setToken] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [state, setState] = useState<'writing' | 'sending' | 'sent'>('writing');
-  const [problem, setProblem] = useState<Problem | null>(null);
+  const [problem, setProblem] = useState<Failure | null>(null);
 
   const show = () => {
     setProblem(null);
@@ -97,8 +99,8 @@ export function FeedbackLink({ dark }: { dark: boolean }) {
                     />
                   )}
                 </Field>
-                <BotCheck key={attempt} dark={dark} onToken={setToken} onFail={() => setProblem('blocked')} />
-                {problem && <Notice tone="bad" live title={PROBLEMS[problem]} />}
+                <BotCheck key={attempt} dark={dark} onToken={setToken} onFail={() => setProblem({ problem: 'blocked' })} />
+                {problem && <Notice tone="bad" live title={PROBLEMS[problem.problem]}>{problem.code && `Code: ${problem.code}`}</Notice>}
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <p className="min-w-0 flex-1 basis-40 text-sm text-soft">Your event and schedule are not sent.</p>
                   <Button look="primary" type="submit" icon={Send} disabled={!token || state === 'sending'}>

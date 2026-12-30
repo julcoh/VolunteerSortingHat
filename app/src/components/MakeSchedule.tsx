@@ -1,14 +1,12 @@
-import { Shuffle, type LucideIcon } from 'lucide-react';
+import { Shuffle } from 'lucide-react';
 import { useState } from 'react';
 import { startSolving } from '../lib/solver/startSolving';
 import { useAppStore } from '../store/appStore';
 import { Button, Confirm } from './ui';
 
 /** Starts a run, asking first when that would throw away changes made by hand. */
-export function MakeSchedule({ label, look = 'primary', icon = Shuffle, disabled = false, reshuffle = false }: {
+export function MakeSchedule({ label, disabled = false, reshuffle = false }: {
   label: string;
-  look?: 'primary' | 'secondary';
-  icon?: LucideIcon;
   disabled?: boolean;
   /** Change the tie-breaks, so an unchanged event still gives a new schedule. */
   reshuffle?: boolean;
@@ -16,15 +14,15 @@ export function MakeSchedule({ label, look = 'primary', icon = Shuffle, disabled
   const [asking, setAsking] = useState(false);
   const run = () => {
     setAsking(false);
-    const { settings, updateSettings } = useAppStore.getState();
-    if (reshuffle) updateSettings({ seed: settings.seed + 1 });
+    // Set directly: new tie-breaks do not make the schedule there is out of date.
+    if (reshuffle) useAppStore.setState(s => ({ settings: { ...s.settings, seed: s.settings.seed + 1 } }));
     void startSolving();
   };
   return (
     <>
       <Button
-        look={look}
-        icon={icon}
+        look="primary"
+        icon={Shuffle}
         disabled={disabled}
         onClick={() => (useAppStore.getState().hasManualEdits() ? setAsking(true) : run())}
       >

@@ -1,4 +1,4 @@
-import { Download, PinOff, Undo2, X } from 'lucide-react';
+import { Download, PinOff, SlidersHorizontal, Undo2, X } from 'lucide-react';
 import { useState } from 'react';
 import { formatHours } from '../../lib/dates';
 import { describeAdjustments } from '../../lib/exports/workbook';
@@ -6,6 +6,7 @@ import { useAppStore } from '../../store/appStore';
 import type { Assignment } from '../../types';
 import { MakeSchedule } from '../MakeSchedule';
 import { Button, IconButton, Notice, ShortList, Tabs } from '../ui';
+import { showSettings } from '../useAppEffects';
 import { DownloadDialog } from './DownloadDialog';
 import { AddDialog, PersonDialog } from './EditDialogs';
 import { NumbersView } from './NumbersView';
@@ -56,7 +57,7 @@ export function Results() {
           {open === 0 ? `All ${metrics.slots} slots filled` : `${open} of ${metrics.slots} slots still open`}
         </h1>
         <div className="flex flex-wrap gap-3">
-          <MakeSchedule look="secondary" label="Sort again" reshuffle />
+          <Button icon={SlidersHorizontal} onClick={showSettings}>Change settings</Button>
           <Button look="primary" icon={Download} onClick={() => setDownloading(true)}>Download</Button>
         </div>
       </div>
@@ -71,7 +72,7 @@ export function Results() {
       </dl>
 
       <div className="mt-6 space-y-3 empty:hidden">
-        {stale && <Notice tone="warn" title="Your event changed after this schedule was made" action={<MakeSchedule label="Update schedule" />} />}
+        {stale && <Notice tone="warn" title="Your event or settings changed after this schedule was made" action={<MakeSchedule label="Update schedule" />} />}
         {adjustments.length > 0 && (
           <Notice tone="warn" title="Rules loosened to fill every shift"><ShortList items={adjustments} /></Notice>
         )}

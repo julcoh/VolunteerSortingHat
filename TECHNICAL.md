@@ -152,7 +152,8 @@ The store is saved to `localStorage` with tags for `Map`, `Set` and `Date`
 download reads `getAssignments()`, so none can miss an edit. Edits may break
 rules on purpose; `validateSchedule` names each one that does.
 
-Pins (`locked`) survive sorting again and override every rule. Changing data or
+Pins (`locked`) survive redoing the schedule and override every rule. Redoing it
+with nothing changed uses new tie-breaks, so the result can differ. Changing data or
 settings after a run sets `resultStale`.
 
 `useBrowserHistory` ties pages to the browser's Back button.

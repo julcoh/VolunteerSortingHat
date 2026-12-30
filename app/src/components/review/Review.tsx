@@ -28,13 +28,14 @@ function LastRun() {
 }
 
 export function Review() {
-  const { shifts, volunteers, settings, parseWarnings, solverResult, resultStale, setStep } = useAppStore();
+  const { shifts, volunteers, settings, parseWarnings, solverResult, resultStale, locked, setStep } = useAppStore();
   const issues = useMemo(() => checkInput(shifts, volunteers, settings), [shifts, volunteers, settings]);
   const errors = issues.filter(i => i.severity === 'error');
   const warnings = issues.filter(i => i.severity === 'warning');
   const slots = shifts.reduce((sum, s) => sum + s.capacity, 0);
   const hours = shifts.reduce((sum, s) => sum + s.capacity * s.points, 0);
-  const upToDate = !resultStale && (solverResult?.status === 'optimal' || solverResult?.status === 'feasible');
+  const hasSchedule = solverResult?.status === 'optimal' || solverResult?.status === 'feasible';
+  const upToDate = hasSchedule && !resultStale;
 
   return (
     <>
@@ -69,9 +70,12 @@ export function Review() {
 
       <div className="sticky bottom-0 z-10 mt-10 border-t border-line bg-paper">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-end gap-3 px-4 py-3 sm:px-6">
-          {errors.length > 0 && <p className="mr-auto font-semibold text-bad">Fix what is marked in red first</p>}
+          {errors.length > 0
+            ? <p className="mr-auto font-semibold text-bad">Fix what is marked in red first</p>
+            : locked.length > 0 && <p className="mr-auto text-soft">{locked.length} pinned {locked.length === 1 ? 'assignment' : 'assignments'} will stay</p>}
           {upToDate && <Button onClick={() => setStep('results')}>Back to schedule</Button>}
-          <MakeSchedule label="Make the schedule" disabled={errors.length > 0} />
+          {/* With nothing changed, the same schedule again would be no use to anyone. */}
+          <MakeSchedule label={hasSchedule ? 'Redo the schedule' : 'Make the schedule'} reshuffle={upToDate} disabled={errors.length > 0} />
         </div>
       </div>
     </>

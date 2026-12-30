@@ -35,6 +35,17 @@ export function showHelp(section?: HelpSection): void {
   openHelp(section);
 }
 
+/** Go to Review with the rules in view, past any notes about the file above them. */
+export function showSettings(): void {
+  useAppStore.getState().setStep('review');
+  // After the page has changed and gone to its top.
+  requestAnimationFrame(() => {
+    const heading = document.getElementById('rules');
+    heading?.scrollIntoView();
+    heading?.focus({ preventScroll: true });
+  });
+}
+
 /**
  * Make the browser's Back button do what people expect: go to the previous
  * page of the app, not out of it.

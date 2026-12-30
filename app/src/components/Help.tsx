@@ -221,7 +221,7 @@ function Details() {
       </Disclosure>
       <Disclosure title="Is it really the best schedule?">
         <p>Very nearly. This is a well-studied kind of math problem called integer programming: every pairing of a person and a shift is a yes or a no, and the rules limit which can be yes together. It is solved by <a className="underline underline-offset-2" href="https://highs.dev">HiGHS</a>, a respected open-source solver that can prove how close an answer is to the best.</p>
-        <p>The last step stops once the total score is proven to be within 1% of the best possible. Each step also has a time limit, and the whole run stops after about 4 minutes. If a limit is reached, you get the best schedule found so far, and the page says so. That happened in 3 of the 51 test events.</p>
+        <p>The last step stops once the total score is proven to be within 1% of the best possible. Each step also has a time limit, and the whole run stops after about 4 minutes. If a limit is reached, you get the best schedule found so far, and the page says so. That happened in 4 of the 51 test events.</p>
       </Disclosure>
     </div>
   );

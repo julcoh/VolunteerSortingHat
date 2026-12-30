@@ -240,8 +240,23 @@ because the tie-breaks differ, so expect that much spread.
 ## Security and deployment
 
 Cloudflare Pages builds `main`. `public/_headers` sets a content policy that
-blocks every outside request. It allows `wasm-unsafe-eval` for HiGHS, and inline
+blocks every outside request except the bot check below. It allows `wasm-unsafe-eval` for HiGHS, and inline
 styles, which React uses for a few computed sizes.
 
 GitHub Actions runs the checks, the build and an audit of the packages that ship
 on every pull request.
+
+### Feedback form
+
+`functions/api/feedback.ts` is a Pages Function and the only code that runs on a
+server. It checks the request, verifies the Cloudflare Turnstile token, and
+emails the message through the Cloudflare Email Sending API, which is free for
+an address confirmed in the account. The Turnstile script loads only when the
+form is opened. On `localhost` the page uses Cloudflare's always-pass test key.
+
+These are set in the Pages project, for both Production and Preview:
+`FEEDBACK_TO`, `FEEDBACK_FROM` (on the domain set up for sending),
+`EMAIL_API_TOKEN` (permission: Email Sending, Edit), `TURNSTILE_SECRET` and
+`CLOUDFLARE_ACCOUNT_ID`. If one is missing, the form says the message could not
+be sent and the function's log names it. Someone running their own copy also
+has to change `SITE_KEY` in `BotCheck.tsx`.

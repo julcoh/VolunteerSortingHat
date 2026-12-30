@@ -1,6 +1,7 @@
 import { Check, CircleQuestionMark, Moon, RotateCcw, Sun } from 'lucide-react';
 import { useState } from 'react';
 import { ConvertSignups } from './components/ConvertSignups';
+import { FeedbackLink } from './components/Feedback';
 import { HatMark } from './components/Hat';
 import { Help } from './components/Help';
 import { Results } from './components/results/Results';
@@ -121,7 +122,10 @@ export default function App() {
 
       <footer className="border-t border-line">
         <div className="page flex flex-wrap justify-between gap-x-6 gap-y-1 py-6 text-sm text-soft">
-          <a className="underline underline-offset-2 hover:text-ink" href="https://github.com/julcoh/VolunteerSortingHat">Source code on GitHub</a>
+          <div className="flex flex-wrap gap-x-6 gap-y-1">
+            <FeedbackLink dark={dark} />
+            <a className="underline underline-offset-2 hover:text-ink" href="https://github.com/julcoh/VolunteerSortingHat">Source code on GitHub</a>
+          </div>
           <span>Version {VERSION}</span>
         </div>
       </footer>

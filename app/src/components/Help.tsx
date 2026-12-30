@@ -331,6 +331,7 @@ export function Help({ section }: { section: HelpSection }) {
               </Disclosure>
               <Disclosure title="Where is my data kept?">
                 <p>Only in this browser, so your work is still there if you close the page. There are no accounts or trackers. “Start over” erases it, so use that when you finish on a shared computer.</p>
+                <p>The only thing you can send from here is feedback, with the link at the bottom of the page. That sends what you type in the form and the version of the app, never your event. Opening the form loads a bot check from Cloudflare.</p>
               </Disclosure>
               <Disclosure title="What does it cost?">
                 <p>Nothing. It is free and open source, so anyone can check how it works or run their own copy. The link is at the bottom of the page.</p>

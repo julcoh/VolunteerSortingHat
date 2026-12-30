@@ -27,8 +27,8 @@ it('shows form answers the converter reads as they are', () => {
   const shifts = bytes([
     ['ShiftID', 'Date', 'Role', 'StartTime', 'EndTime', 'Capacity', 'Hours'],
     ['1', 'Friday, Aug 28', 'Kitchen', '9:00 AM', '11:00 AM', '1', '2'],
-    ['2', 'Saturday, Aug 29', 'Bar', '9:00 AM', '11:00 AM', '1', '2'],
-    ['3', 'Saturday, Aug 29', 'Gate', '9:00 AM', '11:00 AM', '1', '2']
+    ['2', 'Saturday, Aug 29', 'Bar', '5:00 PM', '9:00 PM', '1', '4'],
+    ['3', 'Saturday, Aug 29', 'Bar', '9:00 PM', '1:00 AM', '1', '4']
   ]);
   const result = convertSignups(shifts, true, bytes(ANSWERS_EXAMPLE));
   expect(result.errors).toEqual([]);

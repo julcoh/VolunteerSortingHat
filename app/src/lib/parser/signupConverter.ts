@@ -1,6 +1,7 @@
 import * as XLSX from 'xlsx';
 import Papa from 'papaparse';
-import { normalizeShiftId } from './excelParser';
+import { clockText, parseClock } from '../dates';
+import { COLUMNS, normalizeShiftId, sameShiftError } from './excelParser';
 
 /**
  * Builds the two-tab input file from the answers to a sign-up form.
@@ -10,9 +11,11 @@ import { normalizeShiftId } from './excelParser';
  * choices as that same wording. The optimizer needs the opposite shape: one
  * column per ShiftID, with a rank in each cell.
  *
- * The two are joined on the wording: either a `Form Label` column holding
- * exactly what the form showed, or "<Date>: <Role>" put together from the
- * shift list. Matching is deliberately forgiving about what differs between a
+ * The two are joined on the wording: "<Date>, <Start> - <End>: <Role>" put
+ * together from the shift list, or a `Form Label` column holding exactly what
+ * the form showed. One answer means one shift. Wording that fits several is
+ * handed back to be settled by a person, never spread across all of them.
+ * Matching is deliberately forgiving about what differs between a
  * spreadsheet cell and a form option - case, doubled spaces, curly quotes,
  * en-dashes - and deliberately strict about everything else, because a choice
  * that quietly fails to match silently discards somebody's preference.
@@ -23,11 +26,6 @@ const IGNORED_COLUMNS = [
   'Submission Date', 'Submission ID', 'Submission Time', 'Timestamp', 'IP',
   'Email', 'Email Address', 'Phone', 'Phone Number', 'Comments', 'Notes'
 ];
-const ID_COLUMNS = ['ShiftID', 'ID'];
-const LABEL_COLUMNS = ['Form Label', 'Jotform Label', 'Label'];
-const DATE_COLUMNS = ['Date', 'Day'];
-const ROLE_COLUMNS = ['Role', 'Job', 'Shift'];
-
 /** Headings that carry a rank: "#3 Shift Preference", "Choice 3", "3rd choice". */
 const RANK_HEADERS = [/#\s*(\d+)/, /(?:choice|preference|pick|rank)\s*(\d+)/i, /\b(\d+)(?:st|nd|rd|th)\s+(?:\w+\s+)?(?:choice|preference|pick)/i];
 
@@ -38,12 +36,14 @@ export interface ShiftRow {
   raw: Row;
   id: string;
   label: string | undefined;
-  /** "<Date>: <Role>" as the sheet displays them. */
-  composed: string | undefined;
+  /** "<Date>, <Start> - <End>: <Role>", which names exactly one shift. */
+  full: string | undefined;
+  /** "<Date>: <Role>", as older forms have it. */
+  short: string | undefined;
 }
 
 /** Which route matched an answer back to its shift. */
-export type MatchStrategy = 'label-column' | 'date-and-role' | 'by-hand';
+export type MatchStrategy = 'label-column' | 'date-time-role' | 'date-and-role' | 'by-hand';
 
 export interface UnmatchedPreference {
   volunteer: string;
@@ -81,10 +81,8 @@ export interface ConversionResult {
   volunteersWithoutPreferences: string[];
   /** How many ranked choices were matched to a shift. */
   matchedCount: number;
-  /** Choices that matched no shift. These would be lost. */
+  /** Choices that matched no shift, or could mean several. These would be lost. */
   unmatched: UnmatchedPreference[];
-  /** Form options covering more than one shift - the rank applies to each. */
-  sharedLabels: string[];
   /** Shifts with nothing to match on, so no choice can ever reach them. */
   shiftsWithoutLabels: string[];
   strategiesUsed: MatchStrategy[];
@@ -97,7 +95,8 @@ export interface ConversionResult {
  *
  * Case, surrounding and repeated whitespace, and the punctuation that word
  * processors and form builders silently rewrite (curly quotes, en/em dashes,
- * non-breaking spaces) are all discarded. Everything else is significant.
+ * non-breaking spaces) are all discarded, and times are put in one style, so
+ * "01:30 PM" is "1:30pm". Everything else is significant.
  */
 export function normalizeLabel(value: unknown): string {
   return String(value ?? '')
@@ -107,7 +106,12 @@ export function normalizeLabel(value: unknown): string {
     .replace(/[\u2010-\u2015]/g, '-')        // hyphens, en and em dashes
     .replace(/\s+/g, ' ')
     .trim()
-    .toLowerCase();
+    .toLowerCase()
+    .replace(/\b\d{1,2}:\d{2}(?::\d{2})?(?:\s*[ap]\.?m\b\.?)?/g, time => {
+      const minutes = parseClock(time);
+      return minutes === null ? time : clockText(minutes).toLowerCase();
+    })
+    .replace(/([ap]m) ?(?:-|to) ?(?=\d)/g, '$1 - ');
 }
 
 const headerKey = (header: string) => header.toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -146,6 +150,58 @@ function readTable(file: ArrayBuffer, isCsv: boolean, sheet?: string): Table {
   const shown = XLSX.utils.sheet_to_json<Row>(book.Sheets[name], { raw: false });
   const headerRow = XLSX.utils.sheet_to_json<unknown[]>(book.Sheets[name], { header: 1, raw: false })[0] ?? [];
   return { headers: headerRow.map(h => String(h ?? '')).filter(h => h.trim() !== ''), rows, shown };
+}
+
+/** What the form should offer for a shift, and what the app calls it when asking. */
+const optionText = (shift: ShiftRow) => shift.full ?? shift.short ?? shift.label ?? shift.id;
+
+function readShiftList(file: ArrayBuffer, isCsv: boolean): { shifts: ShiftRow[]; errors: string[] } {
+  let table: Table;
+  try {
+    table = readTable(file, isCsv, 'Shifts');
+  } catch {
+    return { shifts: [], errors: ['The shift list could not be opened. Save it again as .xlsx or .csv.'] };
+  }
+
+  const shifts: ShiftRow[] = [];
+  table.rows.forEach((raw, i) => {
+    const id = normalizeShiftId(firstPresent(raw, COLUMNS.id));
+    if (!id) return;
+    const shown = table.shown[i] ?? raw;
+    const text = (names: readonly string[]) => {
+      const value = firstPresent(shown, names);
+      return value === undefined ? undefined : String(value).trim();
+    };
+    const [date, role] = [text(COLUMNS.date), text(COLUMNS.role)];
+    const [start, end] = [COLUMNS.start, COLUMNS.end].map(names => parseClock(firstPresent(raw, names)));
+    const named = date !== undefined && role !== undefined;
+    shifts.push({
+      raw,
+      id,
+      label: text(COLUMNS.formLabel),
+      full: named && start !== null && end !== null ? `${date}, ${clockText(start)} - ${clockText(end)}: ${role}` : undefined,
+      short: named ? `${date}: ${role}` : undefined
+    });
+  });
+  if (shifts.length === 0) {
+    return { shifts, errors: ['No shifts found. The shift list needs a "ShiftID" column with a value on each row.'] };
+  }
+
+  const byName = new Map<string, ShiftRow[]>();
+  for (const shift of shifts) {
+    if (shift.full) byName.set(normalizeLabel(shift.full), [...(byName.get(normalizeLabel(shift.full)) ?? []), shift]);
+  }
+  const repeats = [...byName.values()].filter(same => same.length > 1);
+  return {
+    shifts,
+    errors: repeats.length > 0 ? [sameShiftError(repeats.map(same => ({ ids: same.map(s => s.id), name: same[0].full! })))] : []
+  };
+}
+
+/** The options to offer on a form, one for each shift. */
+export function formOptions(shiftsFile: ArrayBuffer, isCsv: boolean): { options: string[]; errors: string[] } {
+  const { shifts, errors } = readShiftList(shiftsFile, isCsv);
+  return { options: errors.length > 0 ? [] : shifts.map(optionText), errors };
 }
 
 function rankFromHeader(header: string): number | null {
@@ -200,7 +256,7 @@ export function convertSignups(
   const shifts: ShiftRow[] = [];
   let columns: SignupColumns = { headers: [], name: '', choices: [] };
 
-  const shiftList = () => shifts.map(s => ({ id: s.id, label: s.composed ?? s.label ?? s.id }));
+  const shiftList = () => shifts.map(s => ({ id: s.id, label: optionText(s) }));
   const empty = (): ConversionResult => ({
     workbook: new ArrayBuffer(0),
     columns,
@@ -209,7 +265,6 @@ export function convertSignups(
     volunteersWithoutPreferences: [],
     matchedCount: 0,
     unmatched,
-    sharedLabels: [],
     shiftsWithoutLabels: [],
     strategiesUsed: [],
     errors,
@@ -217,50 +272,28 @@ export function convertSignups(
   });
 
   // ---- shifts ----
-  let shiftTable: Table;
-  try {
-    shiftTable = readTable(shiftsFile, shiftsIsCsv, 'Shifts');
-  } catch {
-    errors.push('The shift list could not be opened. Save it again as .xlsx or .csv.');
-    return empty();
-  }
+  const list = readShiftList(shiftsFile, shiftsIsCsv);
+  shifts.push(...list.shifts);
+  errors.push(...list.errors);
+  if (errors.length > 0) return empty();
 
-  shiftTable.rows.forEach((raw, i) => {
-    const id = normalizeShiftId(firstPresent(raw, ID_COLUMNS));
-    if (!id) return;
-    const shown = shiftTable.shown[i] ?? raw;
-    const label = firstPresent(shown, LABEL_COLUMNS);
-    const date = firstPresent(shown, DATE_COLUMNS);
-    const role = firstPresent(shown, ROLE_COLUMNS);
-    shifts.push({
-      raw,
-      id,
-      label: label === undefined ? undefined : String(label).trim(),
-      composed: date === undefined || role === undefined ? undefined : `${String(date).trim()}: ${String(role).trim()}`
-    });
-  });
-
-  if (shifts.length === 0) {
-    errors.push('No shifts found. The shift list needs a "ShiftID" column with a value on each row.');
-    return empty();
-  }
-
-  // One form option may legitimately cover several shifts - the same job listed
-  // twice at different times. The person meant any of them, so the rank applies
-  // to every one.
   const shiftsWithoutLabels: string[] = [];
   const labelToShifts = new Map<string, ShiftRow[]>();
   const keyStrategy = new Map<string, MatchStrategy>();
-  const reach = (key: string, shift: ShiftRow, strategy: MatchStrategy) => {
-    const list = labelToShifts.get(key) ?? [];
-    if (!list.includes(shift)) labelToShifts.set(key, [...list, shift]);
+  const reach = (wording: string | undefined, shift: ShiftRow, strategy: MatchStrategy) => {
+    if (!wording) return;
+    const key = normalizeLabel(wording);
+    const reached = labelToShifts.get(key) ?? [];
+    if (!reached.includes(shift)) labelToShifts.set(key, [...reached, shift]);
     if (!keyStrategy.has(key)) keyStrategy.set(key, strategy);
   };
 
   for (const shift of shifts) {
-    if (shift.label) reach(normalizeLabel(shift.label), shift, 'label-column');
-    if (shift.composed) reach(normalizeLabel(shift.composed), shift, 'date-and-role');
-    if (!shift.label && !shift.composed) shiftsWithoutLabels.push(shift.id);
+    reach(shift.label, shift, 'label-column');
+    reach(shift.full, shift, 'date-time-role');
+    // Forms made before options carried a time. Good only while it names one shift.
+    reach(shift.short, shift, 'date-and-role');
+    if (!shift.label && !shift.short) shiftsWithoutLabels.push(shift.id);
   }
 
   if (labelToShifts.size === 0) {
@@ -273,7 +306,10 @@ export function convertSignups(
 
   for (const [key, shiftId] of Object.entries(options.matches ?? {})) {
     const shift = shifts.find(s => s.id === shiftId);
-    if (shift && !labelToShifts.has(key)) reach(key, shift, 'by-hand');
+    if (shift && labelToShifts.get(key)?.length !== 1) {
+      labelToShifts.set(key, [shift]);
+      keyStrategy.set(key, 'by-hand');
+    }
   }
 
   // ---- sign-ups ----
@@ -330,18 +366,16 @@ export function convertSignups(
 
       const key = normalizeLabel(value);
       const matches = labelToShifts.get(key);
-      if (!matches || matches.length === 0) {
+      if (matches?.length !== 1) {
         unmatched.push({ volunteer: name, rank, label: value });
         continue;
       }
       const strategy = keyStrategy.get(key);
       if (strategy && !strategiesUsed.includes(strategy)) strategiesUsed.push(strategy);
 
-      for (const shift of matches) {
-        // If someone reaches the same shift twice, keep their better rank.
-        const existing = ranks.get(shift.id);
-        if (existing === undefined || rank < existing) ranks.set(shift.id, rank);
-      }
+      // If someone picks the same shift twice, keep their better rank.
+      const [shift] = matches;
+      ranks.set(shift.id, Math.min(rank, ranks.get(shift.id) ?? rank));
     }
 
     if (!prefsByVolunteer.has(name)) volunteers.push(name);
@@ -379,25 +413,16 @@ export function convertSignups(
       `so nobody can have chosen them: ${shiftsWithoutLabels.join(', ')}`
     );
   }
-  const sharedLabels = [...labelToShifts.values()]
-    .filter(list => list.length > 1)
-    .map(list => list[0].label ?? list[0].composed ?? '');
-  if (sharedLabels.length > 0) {
-    warnings.push(
-      `${plural(sharedLabels.length, 'form option covers', 'form options cover')} more than one shift. ` +
-      `Anyone who picked one is counted as wanting any of them: ${sharedLabels.join('; ')}`
-    );
-  }
 
   // ---- build the workbook ----
   // The Shifts sheet is passed through exactly as supplied, so Block, Capacity,
   // Hours and anything else the user set survives the round trip.
   const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(shiftTable.rows), 'Shifts');
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(shifts.map(s => s.raw)), 'Shifts');
 
   // Prefs: one column per shift, headed by the ShiftID exactly as it appears
   // in the shifts file, so "001" stays "001".
-  const shiftIdHeaders = shifts.map(s => String(firstPresent(s.raw, ID_COLUMNS)).trim());
+  const shiftIdHeaders = shifts.map(s => String(firstPresent(s.raw, COLUMNS.id)).trim());
   const header = ['Volunteer', 'PreAssignedHours', ...shiftIdHeaders];
   const prefsAoa: unknown[][] = [header];
 
@@ -422,7 +447,6 @@ export function convertSignups(
     volunteersWithoutPreferences,
     matchedCount,
     unmatched,
-    sharedLabels,
     shiftsWithoutLabels,
     strategiesUsed,
     errors,

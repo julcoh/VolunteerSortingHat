@@ -145,6 +145,12 @@ export function addDays(day: Date, count: number): Date {
 
 // ---- display ----
 
+/** "1:30 PM", the same everywhere: for text that has to match later, whatever the device's language. */
+export function clockText(minutes: number): string {
+  const hours = Math.floor(minutes / 60) % 24;
+  return `${hours % 12 || 12}:${String(minutes % 60).padStart(2, '0')} ${hours < 12 ? 'AM' : 'PM'}`;
+}
+
 export function formatTime(date: Date): string {
   return date.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 }

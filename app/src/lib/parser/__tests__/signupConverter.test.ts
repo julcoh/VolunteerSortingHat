@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import * as XLSX from 'xlsx';
-import { convertSignups, normalizeLabel } from '../signupConverter';
+import { convertSignups, formOptions, normalizeLabel } from '../signupConverter';
 import { parseExcelFile } from '../excelParser';
 
 /**
@@ -166,22 +166,41 @@ describe('convertSignups', () => {
     expect(result.matchedCount).toBe(1);
   });
 
-  it('applies a rank to every shift a single form option covers', () => {
-    // One option on the form, two shift rows behind it. The volunteer meant
-    // either, so both get the rank - matching only the first would quietly
-    // deny them the one that turns out to be feasible.
+  it('never spreads one answer across several shifts: it asks which was meant', () => {
     const shifts = shiftsCsv([
-      '001,2026-09-01,Kitchen,8:00 AM,11:00 AM,2,3,"Tuesday: Kitchen"',
-      '002,2026-09-02,Kitchen,8:00 AM,11:00 AM,2,3,"Tuesday: Kitchen"'
+      '001,"Tuesday, Sep 1",Kitchen,8:00 AM,11:00 AM,2,3,',
+      '002,"Tuesday, Sep 1",Kitchen,1:00 PM,3:00 PM,2,3,'
     ]);
-    const result = convertSignups(shifts, true, signupCsv('Name,#1 Shift Preference\nAna,"Tuesday: Kitchen"\n'));
+    const file = signupCsv('Name,#1 Shift Preference\nAna,"Tuesday, Sep 1: Kitchen"\n');
+    const result = convertSignups(shifts, true, file);
+    expect(result.matchedCount).toBe(0);
+    expect(result.unmatched).toEqual([{ volunteer: 'Ana', rank: 1, label: 'Tuesday, Sep 1: Kitchen' }]);
 
-    expect(result.sharedLabels).toEqual(['Tuesday: Kitchen']);
-    expect(result.warnings.join(' ')).toMatch(/covers more than one shift/);
+    const settled = convertSignups(shifts, true, file, { matches: { [normalizeLabel('Tuesday, Sep 1: Kitchen')]: '2' } });
+    expect([...parseExcelFile(settled.workbook).volunteers[0].preferences]).toEqual([['2', 1]]);
+  });
 
-    const ana = parseExcelFile(result.workbook).volunteers[0];
-    expect(ana.preferences.get('1')).toBe(1);
-    expect(ana.preferences.get('2')).toBe(1);
+  it('tells the same job at two times apart, however the times are typed', () => {
+    const shifts = shiftsCsv([
+      '001,"Tuesday, Sep 1",Kitchen,08:00,11:00,2,3,',
+      '002,"Tuesday, Sep 1",Kitchen,1:00:00 PM,3:00 PM,2,3,'
+    ]);
+    expect(formOptions(shifts, true).options).toEqual([
+      'Tuesday, Sep 1, 8:00 AM - 11:00 AM: Kitchen', 'Tuesday, Sep 1, 1:00 PM - 3:00 PM: Kitchen'
+    ]);
+    const result = convertSignups(shifts, true, signupCsv(
+      'Name,Choice 1,Choice 2\nAna,"Tuesday, Sep 1, 01:00pm–3:00 p.m.: Kitchen","Tuesday, Sep 1, 8:00 AM - 11:00 AM: Kitchen"\n'
+    ));
+    expect(result.unmatched).toEqual([]);
+    expect([...parseExcelFile(result.workbook).volunteers[0].preferences].sort()).toEqual([['1', 2], ['2', 1]]);
+  });
+
+  it('refuses two shifts with the same date, time and role', () => {
+    const shifts = shiftsCsv([
+      '001,2026-09-01,Kitchen,8:00 AM,11:00 AM,2,3,', '002,2026-09-01,kitchen,8:00,11:00,2,3,'
+    ]);
+    expect(formOptions(shifts, true)).toEqual({ options: [], errors: [expect.stringMatching(/same date, time and role.*\(1, 2\)/)] });
+    expect(convertSignups(shifts, true, signupCsv('Name,Choice 1\nAna,x\n')).errors).toHaveLength(1);
   });
 
   it('matches on Date and Role when there is no label column at all', () => {

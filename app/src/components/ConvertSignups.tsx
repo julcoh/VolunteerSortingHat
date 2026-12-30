@@ -1,8 +1,8 @@
-import { ArrowLeft, Download, FileCheck, FileSpreadsheet } from 'lucide-react';
+import { ArrowLeft, Check, Copy, Download, FileCheck, FileSpreadsheet } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 import { downloadBlob } from '../lib/exports/download';
 import { parseExcelFile } from '../lib/parser/excelParser';
-import { convertSignups, normalizeLabel, type ConversionResult } from '../lib/parser/signupConverter';
+import { convertSignups, formOptions, normalizeLabel, type ConversionResult } from '../lib/parser/signupConverter';
 import { useAppStore } from '../store/appStore';
 import { AnswerFormat } from './AnswerFormat';
 import { Button, Field, Notice, ShortList } from './ui';
@@ -29,7 +29,7 @@ function PickFile({ title, hint, file, onPick }: {
       onDragOver={e => { e.preventDefault(); setOver(true); }}
       onDragLeave={() => setOver(false)}
       onDrop={e => { e.preventDefault(); setOver(false); void take(e.dataTransfer.files[0]); }}
-      className={`rounded-2xl border-2 p-5 ${file ? 'border-good' : 'border-dashed border-edge'} ${over ? 'bg-surface' : ''}`}
+      className={`min-w-0 rounded-2xl border-2 p-5 ${file ? 'border-good' : 'border-dashed border-edge'} ${over ? 'bg-surface' : ''}`}
     >
       <h2 className="text-lg font-bold">{title}</h2>
       <p className="mt-1 text-soft">{hint}</p>
@@ -39,6 +39,33 @@ function PickFile({ title, hint, file, onPick }: {
         <span className="truncate">{file ? file.name : 'Choose a file'}</span>
       </Button>
     </div>
+  );
+}
+
+/** The wording for each shift, to paste into the form. */
+function FormOptions({ options }: { options: string[] }) {
+  const [copied, setCopied] = useState(false);
+  const box = useRef<HTMLTextAreaElement>(null);
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(options.join('\n'));
+      setCopied(true);
+    } catch {
+      box.current?.select(); // Copying was refused: leave it selected to copy by hand.
+    }
+  };
+  return (
+    <section aria-labelledby="options">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h2 id="options" className="text-xl font-bold">Options for your form</h2>
+          <p className="mt-1 text-soft">Still making the form? Paste these {options.length} into each choice question.</p>
+        </div>
+        <Button icon={copied ? Check : Copy} onClick={() => void copy()}><span aria-live="polite">{copied ? 'Copied' : 'Copy options'}</span></Button>
+      </div>
+      <textarea ref={box} readOnly aria-labelledby="options" rows={Math.min(8, options.length)} value={options.join('\n')}
+        className="input mt-3 h-auto w-full py-2 text-sm" />
+    </section>
   );
 }
 
@@ -101,6 +128,8 @@ export function ConvertSignups() {
       : null),
     [shifts, answers, nameColumn, choiceColumns, matches]
   );
+  const offered = useMemo(() => (shifts ? formOptions(shifts.buffer, shifts.isCsv) : null), [shifts]);
+  const errors = result?.errors ?? offered?.errors ?? [];
   const ready = result !== null && result.errors.length === 0;
 
   // One entry per wording, since many people pick the same option.
@@ -129,8 +158,8 @@ export function ConvertSignups() {
           onPick={f => { setAnswers(f); setNameColumn(undefined); setChoiceColumns(undefined); setMatches({}); }} />
       </div>
 
-      {result && result.errors.length > 0 && (
-        <Notice tone="bad" live title="These files need a fix"><ShortList items={result.errors} /></Notice>
+      {errors.length > 0 && (
+        <Notice tone="bad" live title="These files need a fix"><ShortList items={errors} /></Notice>
       )}
       {result && result.columns.headers.length > 0 && (
         <ColumnChoice
@@ -141,6 +170,7 @@ export function ConvertSignups() {
       )}
 
       {/* Below the files, so nothing moves when it goes. */}
+      {!answers && offered && offered.options.length > 0 && <FormOptions key={shifts?.name} options={offered.options} />}
       {!ready && (
         <section aria-labelledby="format">
           <h2 id="format" className="mb-3 text-xl font-bold">What the answers should look like</h2>
@@ -153,7 +183,7 @@ export function ConvertSignups() {
           {missing.length > 0 && (
             <section aria-labelledby="missing">
               <h2 id="missing" className="text-xl font-bold">Match these to a shift</h2>
-              <p className="mt-1 text-soft">They do not match the wording of any shift, and are ignored unless you match them.</p>
+              <p className="mt-1 text-soft">These do not name exactly one shift, and are ignored unless you match them.</p>
               <ul className="mt-3 border-t border-line">
                 {missing.map(([key, { label, people }], i) => (
                   <li key={key} className="grid items-center gap-x-6 gap-y-2 border-b border-line py-3 sm:grid-cols-2">

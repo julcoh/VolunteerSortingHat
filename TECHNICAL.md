@@ -46,6 +46,10 @@ Renaming it inside would touch the whole model for no user benefit. It is a
 
 - **Names of sheets and columns** ignore case, spaces and punctuation. Older
   names (`Points`, `PreAssignedPoints`, `Jotform Label`) still load.
+- **A shift is its date, time and role.** Two rows that share all three are an
+  error (`checkSameShift`). Form options are worded the same way
+  (`formOptions`), and an answer that fits several shifts is handed back to the
+  person converting, never applied to all of them.
 - **Times** are absolute. An end before the start falls on the next day, so
   overlaps and rest are plain comparisons, midnight included.
 - **Dates** that are not dates ("Friday", "Day 2") get stand-in days in sheet

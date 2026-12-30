@@ -3,6 +3,7 @@ import * as XLSX from 'xlsx';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { formOptions } from '../signupConverter';
 import { parseExcelFile } from '../excelParser';
 
 /**
@@ -90,6 +91,30 @@ describe('parseExcelFile - repeated columns', () => {
       const [headers] = XLSX.utils.sheet_to_json<unknown[]>(wb.Sheets[name], { header: 1 });
       expect(new Set(headers.map(String)).size, name).toBe(headers.length);
     }
+  });
+});
+
+describe('parseExcelFile - shifts nobody could tell apart', () => {
+  const shift = { Date: '2026-08-01', Role: 'Kitchen', StartTime: '9:00 AM', EndTime: '11:00 AM', Capacity: 1, Hours: 2 };
+  const errorsFor = (...others: Record<string, unknown>[]) => parseExcelFile(workbookOf(
+    [shift, ...others].map((s, i) => ({ ShiftID: i + 1, ...s })), [{ Volunteer: 'Ana' }]
+  )).errors;
+
+  it('refuses the same date, time and role twice', () => {
+    expect(errorsFor({ ...shift, Role: 'kitchen ' }).join()).toMatch(/same date, time and role.*\(1, 2\)/);
+  });
+
+  it('accepts a different date, time or role, and shifts with no role', () => {
+    expect(errorsFor(
+      { ...shift, Date: '2026-08-02' }, { ...shift, StartTime: '10:00 AM' }, { ...shift, EndTime: '12:00 PM' },
+      { ...shift, Role: 'Bar' }, { ...shift, Role: '' }, { ...shift, Role: '' }
+    )).toEqual([]);
+  });
+
+  it('gives every template shift a form option of its own', () => {
+    const { options, errors } = formOptions(toArrayBuffer(fs.readFileSync(TEMPLATE)), false);
+    expect(errors).toEqual([]);
+    expect(new Set(options).size).toBe(50);
   });
 });
 
@@ -205,7 +230,7 @@ describe('parseExcelFile - data that would corrupt the model', () => {
 
   it('accepts distinct ids without complaint', () => {
     const parsed = parseExcelFile(workbookOf(
-      [{ ShiftID: 1, ...shiftBase }, { ShiftID: 2, ...shiftBase }],
+      [{ ShiftID: 1, ...shiftBase }, { ShiftID: 2, ...shiftBase, Role: 'Bar' }],
       [{ Volunteer: 'Ana', 1: 1 }]
     ));
 

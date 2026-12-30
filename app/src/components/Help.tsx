@@ -10,7 +10,7 @@ import { Button, Disclosure } from './ui';
 const SHIFT_COLUMNS: [name: string, meaning: string, example: string][] = [
   ['ShiftID', 'A different one for each shift', '12'],
   ['Date', 'The day it starts', '2026-08-29'],
-  ['Role', 'What the job is', 'Kitchen'],
+  ['Role', 'What the job is. Two at the same time need different names', 'Kitchen'],
   ['StartTime', 'When it starts', '9:00 PM'],
   ['EndTime', 'When it ends. Earlier than the start means the next day', '1:00 AM'],
   ['Capacity', 'People needed', '3'],

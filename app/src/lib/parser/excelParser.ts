@@ -1,7 +1,7 @@
 import * as XLSX from 'xlsx';
 import type { Shift, Volunteer, ParsedData } from '../../types';
 import { defaultSettings } from '../defaultSettings';
-import { addDays, atMinutes, parseClock, parseDay, placeholderDay, usesDayFirst } from '../dates';
+import { addDays, atMinutes, formatTimeRange, parseClock, parseDay, placeholderDay, shiftDay, usesDayFirst } from '../dates';
 import { canWork } from '../dataModel';
 
 /**
@@ -11,7 +11,7 @@ import { canWork } from '../dataModel';
  * "Shift ID", "shift_id" and "ShiftID" are the same column. The workload column
  * was called "Points" before v0.2.008; those files still load.
  */
-const COLUMNS = {
+export const COLUMNS = {
   id: ['ShiftID', 'ID'],
   date: ['Date', 'Day'],
   role: ['Role', 'Job', 'Shift', 'ShiftName'],
@@ -290,6 +290,7 @@ function readShifts(sheet: XLSX.WorkSheet, problems: Problems, calendarOut: { ca
   }
 
   checkIds(shifts, problems);
+  checkSameShift(shifts, problems);
   checkBlockSpelling(shifts, problems);
   return { shifts, limits };
 }
@@ -310,6 +311,28 @@ function checkIds(shifts: Shift[], problems: Problems) {
     repeated.map(([id, n]) => `"${id}" appears ${n} times`).join(', ') +
     `. Every shift needs its own unique ID. Note that "1", "001" and "1.0" all count as the same ID.`
   );
+}
+
+/** Two shifts nobody could tell apart: the same job at the same time. */
+export function sameShiftError(repeats: { ids: string[]; name: string }[]): string {
+  return `These shifts have the same date, time and role: ` +
+    repeats.map(r => `${r.name} (${r.ids.join(', ')})`).join('; ') +
+    `. Make each one a single row with a bigger Capacity, or give them different names.`;
+}
+
+function checkSameShift(shifts: Shift[], problems: Problems) {
+  const byName = new Map<string, Shift[]>();
+  for (const shift of shifts) {
+    if (!shift.role) continue; // Shown by its ID, which is already unique.
+    const key = `${shift.startTime.getTime()} ${shift.endTime.getTime()} ${shift.role.toLowerCase().replace(/\s+/g, ' ')}`;
+    byName.set(key, [...(byName.get(key) ?? []), shift]);
+  }
+  const repeats = [...byName.values()].filter(same => same.length > 1);
+  if (repeats.length === 0) return;
+  problems.errors.push(sameShiftError(repeats.map(same => ({
+    ids: same.map(s => s.id),
+    name: `${shiftDay(same[0])}, ${formatTimeRange(same[0])}: ${same[0].role}`
+  }))));
 }
 
 /** "Cleanup" and "cleanup" would quietly become two separate blocks. */

@@ -29,8 +29,8 @@ export function AnswerFormat() {
       </div>
       <ul className="list-disc space-y-2 pl-5">
         <li>
-          <strong className="text-ink">Word each option as the date, a colon, then the job,</strong> exactly as they appear in your
-          Shifts sheet. Date “Friday, Aug 28” and Role “Kitchen” become “Friday, Aug 28: Kitchen”.
+          <strong className="text-ink">Offer one option for each shift, with its date, times and job,</strong> worded like
+          “Friday, Aug 28, 9:00 AM - 11:00 AM: Kitchen”. Choose your shifts on the form answers page and it writes them all, ready to copy.
         </li>
         <li>
           <strong className="text-ink">Ask one question per choice, and number them,</strong> like “#1 Shift Preference”. Have as

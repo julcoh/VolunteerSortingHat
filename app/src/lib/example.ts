@@ -45,6 +45,6 @@ export function sortingHat(): ExampleResult[] {
 /** The shape of a form's answers, as shown beside the converter. A test converts it. */
 export const ANSWERS_EXAMPLE = [
   ['Name', '#1 Shift Preference', '#2 Shift Preference'],
-  ['Ana', 'Friday, Aug 28: Kitchen', 'Saturday, Aug 29: Bar'],
-  ['Ben', 'Saturday, Aug 29: Bar', 'Saturday, Aug 29: Gate']
+  ['Ana', 'Friday, Aug 28, 9:00 AM - 11:00 AM: Kitchen', 'Saturday, Aug 29, 9:00 PM - 1:00 AM: Bar'],
+  ['Ben', 'Saturday, Aug 29, 5:00 PM - 9:00 PM: Bar', 'Saturday, Aug 29, 9:00 PM - 1:00 AM: Bar']
 ];

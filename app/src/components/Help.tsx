@@ -36,7 +36,8 @@ const OPTIONAL_PEOPLE_COLUMNS: [name: string, meaning: string, example: string][
 
 // Every table about the file uses these, so their columns line up down the page.
 const FILE_TABLE = 'w-full table-fixed text-left text-sm max-[23rem]:wrap-anywhere';
-const FIRST = 'w-32 max-[23rem]:w-24 sm:w-40';
+const FIRST = 'w-34 max-[23rem]:w-26 sm:w-43';
+const HEADINGS = 'bg-line/60 align-bottom text-ink';
 const LAST = 'w-25 sm:w-36';
 /** What someone would type, set apart from the explanations. */
 const EXAMPLE = 'font-semibold text-good';
@@ -48,16 +49,16 @@ function Columns({ title, rows }: { title: string; rows: [string, string, string
         <caption className="pb-1 text-left text-base font-semibold text-ink">{title}</caption>
         <colgroup><col className={FIRST} /><col /><col className={LAST} /></colgroup>
         <thead>
-          <tr className="border-t border-line align-bottom">
-            <th scope="col" className="py-2 pr-4 font-normal">Column</th>
-            <th scope="col" className="py-2 pr-4 font-normal">Meaning</th>
-            <th scope="col" className="border-l-2 border-edge py-2 pl-3 font-normal sm:pl-4">Example</th>
+          <tr className={HEADINGS}>
+            <th scope="col" className="py-2 pr-2 pl-2 font-semibold sm:pl-3">Column</th>
+            <th scope="col" className="py-2 pr-4 font-semibold">Meaning</th>
+            <th scope="col" className="border-l-2 border-edge py-2 pl-3 font-semibold sm:pl-4">Example</th>
           </tr>
         </thead>
         <tbody>
           {rows.map(([name, meaning, example]) => (
             <tr key={name} className="border-t border-line align-top">
-              <th scope="row" className="py-2 pr-4 font-semibold text-ink">{name}</th>
+              <th scope="row" className="py-2 pr-2 pl-2 font-semibold text-ink sm:pl-3">{name}</th>
               <td className="py-2 pr-4">{meaning}</td>
               <td className={`border-l-2 border-edge py-2 pl-3 sm:pl-4 ${EXAMPLE}`}>{example}</td>
             </tr>
@@ -83,8 +84,8 @@ function GroupsExample() {
         <caption className="pb-1 text-left text-base font-semibold text-ink">An example of those three</caption>
         <colgroup><col className={FIRST} /><col /><col /><col className={LAST} /></colgroup>
         <thead>
-          <tr className="border-t border-line align-bottom text-ink">
-            <th scope="col" className="py-2 pr-4 font-semibold">Role</th>
+          <tr className={HEADINGS}>
+            <th scope="col" className="py-2 pr-2 pl-2 font-semibold sm:pl-3">Role</th>
             <th scope="col" className="py-2 pr-2 font-semibold">Block</th>
             <th scope="col" className="py-2 pr-2 font-semibold">Max<wbr />Per<wbr />Person</th>
             <th scope="col" className="py-2 pl-3 font-semibold sm:pl-4">Requires</th>
@@ -93,7 +94,7 @@ function GroupsExample() {
         <tbody>
           {GROUPS_EXAMPLE.map(([role, ...rest]) => (
             <tr key={role} className="border-t border-line align-top">
-              <th scope="row" className="py-2 pr-4 font-normal">{role}</th>
+              <th scope="row" className="py-2 pr-2 pl-2 font-normal sm:pl-3">{role}</th>
               {rest.map((value, i) => <td key={i} className={`py-2 pr-2 last:pr-0 last:pl-3 sm:last:pl-4 ${EXAMPLE}`}>{value}</td>)}
             </tr>
           ))}

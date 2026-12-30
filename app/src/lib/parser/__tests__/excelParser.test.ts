@@ -65,6 +65,34 @@ describe('parseExcelFile - the shipped template', () => {
   });
 });
 
+describe('parseExcelFile - repeated columns', () => {
+  const file = (second: string) => {
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([
+      ['ShiftID', 'Date', 'Role', 'StartTime', 'EndTime', 'Capacity', 'Hours', 'Block', 'Block'],
+      ['1', '2026-08-01', 'Kitchen', '9:00 AM', '11:00 AM', 1, 2, '', second]
+    ]), 'Shifts');
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['Volunteer', '1'], ['Ana', 1]]), 'Prefs');
+    return XLSX.write(wb, { bookType: 'xlsx', type: 'array' }) as ArrayBuffer;
+  };
+
+  it('stops when a second column of the same name holds something', () => {
+    expect(parseExcelFile(file('Dinner')).errors).toEqual(['The Shifts sheet has more than one column called Block. Keep one of them.']);
+  });
+
+  it('ignores an empty one', () => {
+    expect(parseExcelFile(file('')).errors).toEqual([]);
+  });
+
+  it('has none in the template', () => {
+    const wb = XLSX.read(fs.readFileSync(TEMPLATE));
+    for (const name of wb.SheetNames) {
+      const [headers] = XLSX.utils.sheet_to_json<unknown[]>(wb.Sheets[name], { header: 1 });
+      expect(new Set(headers.map(String)).size, name).toBe(headers.length);
+    }
+  });
+});
+
 describe('parseExcelFile - Hours and legacy Points columns', () => {
   const shiftBase = { ShiftID: 1, Date: '2026-08-01', Role: 'Kitchen', StartTime: '9:00 AM', EndTime: '11:00 AM', Capacity: 1 };
 

@@ -17,9 +17,9 @@ const SHIFT_COLUMNS: [name: string, meaning: string, example: string][] = [
 ];
 
 const OPTIONAL_SHIFT_COLUMNS: [name: string, meaning: string, example: string][] = [
-  ['Block', 'Groups shifts, for rules like “everyone takes one”', 'Cleanup'],
-  ['MaxPerPerson', 'Most shifts one person takes from that block', '1'],
-  ['Requires', 'Skills needed, separated by commas', 'First aid']
+  ['Block', 'A shared name for shifts that belong together. Everyone takes at least one of them, unless you set a limit', 'Cleanup'],
+  ['MaxPerPerson', 'Goes with Block. The most shifts one person can get from that group', '1'],
+  ['Requires', 'Skills someone must have to work it, separated by commas. Matched with Skills on the Prefs sheet', 'First aid']
 ];
 
 const PEOPLE_COLUMNS: [name: string, meaning: string, example: string][] = [
@@ -52,6 +52,38 @@ function Columns({ title, rows }: { title: string; rows: [string, string, string
           ))}
         </tbody>
       </table>
+    </div>
+  );
+}
+
+const GROUPS_EXAMPLE = [
+  ['Morning cleanup', 'Cleanup', '', ''],
+  ['Evening cleanup', 'Cleanup', '', ''],
+  ['Friday dinner', 'Dinner', '1', ''],
+  ['Saturday dinner', 'Dinner', '1', ''],
+  ['First aid tent', '', '', 'First aid']
+];
+
+function GroupsExample() {
+  return (
+    <div>
+      <table className="w-full text-left text-sm max-[23rem]:wrap-anywhere">
+        <caption className="pb-1 text-left text-base font-semibold text-ink">An example of those three</caption>
+        <thead>
+          <tr className="align-bottom text-ink">
+            {['Role', 'Block', 'MaxPerPerson', 'Requires'].map(name => <th key={name} scope="col" className="py-2 pr-3 font-semibold">{name}</th>)}
+          </tr>
+        </thead>
+        <tbody>
+          {GROUPS_EXAMPLE.map(([role, ...rest]) => (
+            <tr key={role} className="border-t border-line align-top">
+              <th scope="row" className="py-2 pr-3 font-normal">{role}</th>
+              {rest.map((value, i) => <td key={i} className="py-2 pr-3">{value}</td>)}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p className="mt-2">Everyone takes a cleanup shift, nobody gets dinner twice, and only people with “First aid” under Skills can be in the tent.</p>
     </div>
   );
 }
@@ -278,6 +310,7 @@ export function Help({ section }: { section: HelpSection }) {
             <div className="space-y-8 text-soft">
               <Columns title="Shifts, one row each" rows={SHIFT_COLUMNS} />
               <Columns title="Shifts, if you need them" rows={OPTIONAL_SHIFT_COLUMNS} />
+              <GroupsExample />
               <Columns title="Prefs, one row per person" rows={PEOPLE_COLUMNS} />
               <Columns title="Prefs, if you need them" rows={OPTIONAL_PEOPLE_COLUMNS} />
             </div>

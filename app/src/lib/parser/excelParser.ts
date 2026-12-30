@@ -172,7 +172,28 @@ function readTimes(row: Row, calendar: Calendar): { start: Date; end: Date; real
   return { start, end, real: day.real };
 }
 
+/**
+ * Two columns with one name: only the first is ever read, so anything typed in
+ * the other would vanish. An empty spare column does no harm.
+ */
+function checkRepeatedColumns(sheet: XLSX.WorkSheet, sheetName: string, problems: Problems, shiftIds = new Set<string>()) {
+  const ours = new Set([...normalizedNames.values()].flat());
+  const [headers = [], ...rows] = XLSX.utils.sheet_to_json<unknown[]>(sheet, { header: 1 });
+  const seen = new Set<string>();
+  // Array.from, because blank headings leave holes that forEach would skip over.
+  Array.from(headers).forEach((header, i) => {
+    // Columns the app has no use for may repeat all they like.
+    if (isBlank(header) || !(ours.has(headerKey(header)) || shiftIds.has(normalizeShiftId(header)))) return;
+    const name = normalizeShiftId(header).toLowerCase();
+    if (seen.has(name) && rows.some(row => !isBlank(row[i]))) {
+      problems.errors.push(`The ${sheetName} sheet has more than one column called ${String(header).trim()}. Keep one of them.`);
+    }
+    seen.add(name);
+  });
+}
+
 function readShifts(sheet: XLSX.WorkSheet, problems: Problems, calendarOut: { calendar?: Calendar }) {
+  checkRepeatedColumns(sheet, 'Shifts', problems);
   const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(sheet).map(r => new Row(r));
   const calendar = new Calendar(rows.map(r => r.get('date')));
   calendarOut.calendar = calendar;
@@ -307,6 +328,7 @@ function checkBlockSpelling(shifts: Shift[], problems: Problems) {
 }
 
 function readVolunteers(sheet: XLSX.WorkSheet, shifts: Shift[], calendar: Calendar | undefined, problems: Problems) {
+  checkRepeatedColumns(sheet, 'Prefs', problems, new Set(shifts.map(shift => shift.id)));
   const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(sheet);
   const headers = (XLSX.utils.sheet_to_json<unknown[]>(sheet, { header: 1 })[0] ?? []).map(h => String(h ?? ''));
   const reserved = new Set(PEOPLE_COLUMNS.flatMap(key => normalizedNames.get(key)!));

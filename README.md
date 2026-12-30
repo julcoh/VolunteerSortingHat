@@ -33,9 +33,9 @@ file from the answers to a sign-up form.
 | `StartTime`, `EndTime` | An end earlier than the start means the next day |
 | `Capacity` | People needed |
 | `Hours` | What it counts for, which need not match the clock |
-| `Block` | Optional. Groups shifts, for rules like "everyone takes one" |
-| `MaxPerPerson` | Optional. The most one person takes from that block |
-| `Requires` | Optional. Skills needed, separated by commas |
+| `Block` | Optional. A shared name for shifts that belong together. Everyone takes at least one of them, unless you set a limit |
+| `MaxPerPerson` | Optional. Goes with `Block`. The most shifts one person can get from that group |
+| `Requires` | Optional. Skills someone must have to work it, separated by commas |
 
 **Prefs**, one row per person:
 

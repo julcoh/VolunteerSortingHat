@@ -4,6 +4,7 @@ import { downloadBlob } from '../lib/exports/download';
 import { parseExcelFile } from '../lib/parser/excelParser';
 import { convertSignups, normalizeLabel, type ConversionResult } from '../lib/parser/signupConverter';
 import { useAppStore } from '../store/appStore';
+import { AnswerFormat } from './AnswerFormat';
 import { Button, Field, Notice, ShortList } from './ui';
 
 interface Picked {
@@ -119,9 +120,10 @@ export function ConvertSignups() {
       <div>
         <Button look="quiet" icon={ArrowLeft} onClick={() => setStep('upload')} className="-ml-4">Back</Button>
         <h1 className="mt-1 text-3xl font-extrabold">Turn form answers into a file</h1>
+        <p className="mt-2 max-w-2xl text-lg">Give it your shifts and the answers you downloaded from the form. It works out who wants which shift.</p>
       </div>
       <div className="grid gap-4 md:grid-cols-2">
-        <PickFile title="Your shifts" hint="The Shifts sheet, as Excel or CSV" file={shifts}
+        <PickFile title="Your shifts" hint="The Shifts sheet from the template, as Excel or CSV" file={shifts}
           onPick={f => { setShifts(f); setMatches({}); }} />
         <PickFile title="The form’s answers" hint="One row per person, as Excel or CSV" file={answers}
           onPick={f => { setAnswers(f); setNameColumn(undefined); setChoiceColumns(undefined); setMatches({}); }} />
@@ -136,6 +138,14 @@ export function ConvertSignups() {
           onName={name => { setNameColumn(name); setChoiceColumns(result.columns.choices.filter(c => c !== name)); }}
           onChoices={setChoiceColumns}
         />
+      )}
+
+      {/* Below the files, so nothing moves when it goes. */}
+      {!ready && (
+        <section aria-labelledby="format">
+          <h2 id="format" className="mb-3 text-xl font-bold">What the answers should look like</h2>
+          <div className="text-soft"><AnswerFormat /></div>
+        </section>
       )}
 
       {ready && (

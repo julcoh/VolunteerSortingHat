@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
-import { EXAMPLE_JOBS, EXAMPLE_PEOPLE, signUpSheet, sortingHat } from '../example';
+import { ANSWERS_EXAMPLE, EXAMPLE_JOBS, EXAMPLE_PEOPLE, signUpSheet, sortingHat } from '../example';
 import { computeMetrics } from '../metrics';
+import { convertSignups } from '../parser/signupConverter';
 import { loadHighs } from '../solver/loadHighs.node';
 import { solveShiftAssignment } from '../solver/shiftSolver';
 import { makeSettings, makeShift, makeVolunteer } from '../solver/testFixtures';
@@ -19,4 +20,18 @@ it('claims no more for the hat than the optimizer delivers', async () => {
   const shown = sortingHat();
   expect(shown.flatMap(p => p.jobs.map(j => j.job)).sort()).toEqual([...EXAMPLE_JOBS].sort());
   expect(shown.map(p => p.score)).toEqual(real);
+});
+
+it('shows form answers the converter reads as they are', () => {
+  const bytes = (rows: string[][]) => new TextEncoder().encode(rows.map(r => r.map(c => `"${c}"`).join(',')).join('\n')).buffer as ArrayBuffer;
+  const shifts = bytes([
+    ['ShiftID', 'Date', 'Role', 'StartTime', 'EndTime', 'Capacity', 'Hours'],
+    ['1', 'Friday, Aug 28', 'Kitchen', '9:00 AM', '11:00 AM', '1', '2'],
+    ['2', 'Saturday, Aug 29', 'Bar', '9:00 AM', '11:00 AM', '1', '2'],
+    ['3', 'Saturday, Aug 29', 'Gate', '9:00 AM', '11:00 AM', '1', '2']
+  ]);
+  const result = convertSignups(shifts, true, bytes(ANSWERS_EXAMPLE));
+  expect(result.errors).toEqual([]);
+  expect(result.unmatched).toEqual([]);
+  expect(result.matchedCount).toBe(4);
 });

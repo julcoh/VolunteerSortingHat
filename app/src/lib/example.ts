@@ -41,3 +41,10 @@ export function signUpSheet(): ExampleResult[] {
 export function sortingHat(): ExampleResult[] {
   return EXAMPLE_PEOPLE.map(({ name, wishes, hat }) => describe(name, wishes, hat));
 }
+
+/** The shape of a form's answers, as shown beside the converter. A test converts it. */
+export const ANSWERS_EXAMPLE = [
+  ['Name', '#1 Shift Preference', '#2 Shift Preference'],
+  ['Ana', 'Friday, Aug 28: Kitchen', 'Saturday, Aug 29: Bar'],
+  ['Ben', 'Saturday, Aug 29: Bar', 'Saturday, Aug 29: Gate']
+];

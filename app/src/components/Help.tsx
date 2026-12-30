@@ -4,6 +4,7 @@ import { getSatisfactionWeight } from '../lib/dataModel';
 import { ordinal } from '../lib/placement';
 import { useAppStore, type HelpSection } from '../store/appStore';
 import type { AppStep } from '../types';
+import { AnswerFormat } from './AnswerFormat';
 import { Button, Disclosure } from './ui';
 
 const SHIFT_COLUMNS: [name: string, meaning: string, example: string][] = [
@@ -289,6 +290,10 @@ export function Help({ section }: { section: HelpSection }) {
               </Disclosure>
               <Disclosure title="How many shifts should people rank?">
                 <p>At least five, and more if they are willing. Ask them to mark shifts they cannot work with an X. A blank means “no preference”, so they may still be given it.</p>
+              </Disclosure>
+              <Disclosure title="Can I collect preferences with a form?">
+                <p>Yes. Choose “Use form answers” on the first page, and give it your shifts and the answers you downloaded.</p>
+                <AnswerFormat />
               </Disclosure>
               <Disclosure title="What if someone never sent their preferences?">
                 <p>Keep them in the file with the row left blank. They get their share of the hours, wherever they fit.</p>

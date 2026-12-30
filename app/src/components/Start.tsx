@@ -1,7 +1,7 @@
 import { Download, FileSpreadsheet, Play } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { defaultSettings } from '../lib/defaultSettings';
-import { parseExcelFile } from '../lib/parser/excelParser';
+import { openFile } from '../lib/parser/openFile';
 import { useAppStore } from '../store/appStore';
 import { Hat } from './Hat';
 import { Story } from './Story';
@@ -21,10 +21,10 @@ export function Start() {
 
   const fail = (message: string) => setData({ shifts: [], volunteers: [], settings: defaultSettings(), errors: [message], warnings: [] });
 
-  const read = async (load: () => Promise<ArrayBuffer>, problem: string) => {
+  const read = async (name: string, load: () => Promise<ArrayBuffer>, problem: string) => {
     setBusy(true);
     try {
-      setData(parseExcelFile(await load()));
+      setData(openFile(name, await load()));
     } catch {
       fail(problem);
     } finally {
@@ -34,14 +34,14 @@ export function Start() {
 
   const open = (file: File | undefined) => {
     if (!file) return;
-    if (!/\.(xlsx|xlsm|xls|ods)$/i.test(file.name)) {
+    if (!/\.(xlsx|xlsm|xls|ods|zip)$/i.test(file.name)) {
       fail(`${file.name} is not an Excel file. Save it as .xlsx and try again.`);
       return;
     }
-    void read(() => file.arrayBuffer(), `${file.name} could not be opened. Save it again as .xlsx and try once more.`);
+    void read(file.name, () => file.arrayBuffer(), `${file.name} could not be opened. Save it again as .xlsx and try once more.`);
   };
 
-  const trySample = () => read(async () => {
+  const trySample = () => read(TEMPLATE, async () => {
     const response = await fetch(TEMPLATE);
     if (!response.ok) throw new Error('No sample');
     return response.arrayBuffer();
@@ -78,7 +78,7 @@ export function Start() {
             <input
               ref={picker}
               type="file"
-              accept=".xlsx,.xlsm,.xls,.ods"
+              accept=".xlsx,.xlsm,.xls,.ods,.zip"
               className="sr-only"
               tabIndex={-1}
               aria-hidden
@@ -87,7 +87,7 @@ export function Start() {
             <Button look="primary" icon={FileSpreadsheet} className="mt-3" disabled={busy} onClick={() => picker.current?.click()}>
               {busy ? 'Opening' : 'Choose a file'}
             </Button>
-            <p className="mt-3 text-sm">It never leaves this computer.</p>
+            <p className="mt-3 text-sm">Or an event you saved before. It never leaves this computer.</p>
             <button type="button" onClick={() => showHelp('file')} className="min-h-11 px-2 font-semibold underline underline-offset-4">What goes in the file?</button>
           </div>
         </div>

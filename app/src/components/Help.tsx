@@ -268,7 +268,7 @@ export function Help({ section }: { section: HelpSection }) {
               <Point title="It is read and checked.">You are told about anything that would spoil the schedule, like a name that appears twice, a time that makes no sense, or a shift too few people can work.</Point>
               <Point title="You set the rules.">How many hours and shifts each person should get, and how much rest between them. Good starting values are worked out from your event.</Point>
               <Point title="The hat sorts.">It looks at everyone’s wishes together and builds the whole schedule at once. Most events take seconds.</Point>
-              <Point title="You have the last word.">Move, swap or pin anyone, then download the schedule, sign-in sheets, personal schedules and calendar files.</Point>
+              <Point title="You have the last word.">Move, swap or pin anyone, then download the schedule, sign-in sheets, personal schedules and calendar files, all at once if you like.</Point>
             </ol>
             <p>All of this happens in your browser. Your file is never uploaded.</p>
           </Section>
@@ -317,6 +317,10 @@ export function Help({ section }: { section: HelpSection }) {
               </Disclosure>
               <Disclosure title="How big can my event be?">
                 <p>It is tested with up to 80 people and about 340 slots. Bigger events should work, but may take longer or reach the time limit.</p>
+              </Disclosure>
+              <Disclosure title="Can I come back later and change something?">
+                <p>Yes. Download “Everything” or just the “Event file”, and keep it. To carry on, drop either one in the hat on the first page. Your shifts, people, settings, schedule, hand changes and pins all come back, on any computer.</p>
+                <p>The event file is a normal Excel file, so you can also change it there first. It holds everyone’s choices, so share the other files with your crew and keep this one.</p>
               </Disclosure>
               <Disclosure title="Where is my data kept?">
                 <p>Only in this browser, so your work is still there if you close the page. There are no accounts or trackers. “Start over” erases it, so use that when you finish on a shared computer.</p>

@@ -24,7 +24,7 @@ describe('dates and times as real sheets hold them', () => {
     const { shifts, errors } = parse([shift(1, { Date: new Date(2026, 7, 22) })], ana);
     expect(errors).toEqual([]);
     expect(shifts[0].startTime).toEqual(new Date(2026, 7, 22, 9));
-    expect(shifts[0].date).toBe('2026-08-22');
+    expect(shifts[0].date).toBe('8/22/26');
     expect(shiftDay(shifts[0])).not.toMatch(/GMT/);
   });
 

@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 import type { AppStep, Assignment, ParsedData, Settings, Shift, SolverResult, Volunteer } from '../types';
 import { defaultSettings } from '../lib/defaultSettings';
+import { checkValue } from '../lib/eventFile';
 import { sameAssignments } from '../lib/scheduleValidation';
 import { detectOptimalSettings } from '../lib/solver/feasibilityChecker';
 import type { ProgressInfo } from '../lib/solver/shiftSolver';
@@ -148,13 +149,24 @@ export const useAppStore = create<AppState>()(
             return;
           }
           const { recommended, ranges } = detectedFields(data.volunteers, data.shifts);
+          const settings = { ...data.settings, ...recommended, ...ranges, ...data.saved?.settings };
+          const schedule = data.saved?.schedule;
           set({
             ...emptyWork(),
             shifts: data.shifts,
             volunteers: data.volunteers,
-            settings: { ...data.settings, ...recommended, ...ranges },
+            settings,
             parseWarnings: data.warnings,
-            step: 'review'
+            step: 'review',
+            // A saved event picks up where it was left, on its schedule.
+            ...(schedule ? {
+              step: 'results' as const,
+              solverStatus: 'complete' as const,
+              solverResult: schedule.result,
+              manualAssignments: schedule.manual,
+              locked: schedule.locked,
+              resultStale: schedule.stale || schedule.check !== checkValue(data.shifts, data.volunteers, settings)
+            } : {})
           });
         },
 

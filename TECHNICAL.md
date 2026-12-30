@@ -50,6 +50,11 @@ Renaming it inside would touch the whole model for no user benefit. It is a
   error (`checkSameShift`). Form options are worded the same way
   (`formOptions`), and an answer that fits several shifts is handed back to the
   person converting, never applied to all of them.
+- **A saved event** (`eventFile.ts`) is an input workbook plus a Settings and a
+  Saved schedule sheet, in plain cells. `openFile.ts` opens it, alone or inside
+  the zip of everything. A check value covers all that shapes a schedule, so one
+  changed in Excel opens as out of date. A new field on `Shift`, `Volunteer` or
+  `Settings` must be added there too, or it is lost on saving.
 - **Times** are absolute. An end before the start falls on the next day, so
   overlaps and rest are plain comparisons, midnight included.
 - **Dates** that are not dates ("Friday", "Day 2") get stand-in days in sheet

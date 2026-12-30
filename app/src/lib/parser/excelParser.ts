@@ -195,6 +195,7 @@ function checkRepeatedColumns(sheet: XLSX.WorkSheet, sheetName: string, problems
 function readShifts(sheet: XLSX.WorkSheet, problems: Problems, calendarOut: { calendar?: Calendar }) {
   checkRepeatedColumns(sheet, 'Shifts', problems);
   const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(sheet).map(r => new Row(r));
+  const shown = XLSX.utils.sheet_to_json<Record<string, unknown>>(sheet, { raw: false }).map(r => new Row(r));
   const calendar = new Calendar(rows.map(r => r.get('date')));
   calendarOut.calendar = calendar;
 
@@ -205,7 +206,7 @@ function readShifts(sheet: XLSX.WorkSheet, problems: Problems, calendarOut: { ca
   const noHours: string[] = [];
   const closed: string[] = [];
 
-  for (const row of rows) {
+  for (const [index, row] of rows.entries()) {
     const id = normalizeShiftId(row.get('id'));
     if (!id) continue;
 
@@ -241,7 +242,8 @@ function readShifts(sheet: XLSX.WorkSheet, problems: Problems, calendarOut: { ca
     const requires = splitList(row.text('requires'));
     shifts.push({
       id,
-      date: typeof dateCell === 'string' ? dateCell.trim() : times.real ? isoDay(times.start) : row.text('date'),
+      // As the sheet shows it, so it can be written back the same way.
+      date: dateCell !== undefined ? shown[index]?.text('date') || row.text('date') : times.real ? isoDay(times.start) : '',
       hasRealDate: times.real,
       role: row.text('role'),
       startTime: times.start,

@@ -163,6 +163,19 @@ export interface VolunteerRoster {
   totalCommitment: number;
 }
 
+/** What a saved event file holds beyond the shifts and people. */
+export interface SavedWork {
+  settings: Partial<Settings>;
+  schedule: {
+    result: SolverResult;
+    manual: Assignment[] | null;
+    locked: Assignment[];
+    stale: boolean;
+    /** Compared with the data as opened, to notice changes made in Excel. */
+    check: string;
+  } | null;
+}
+
 // Input data parsed from files
 export interface ParsedData {
   shifts: Shift[];
@@ -170,6 +183,8 @@ export interface ParsedData {
   settings: Settings;
   errors: string[];
   warnings: string[];
+  /** Present when the file was saved from here. */
+  saved?: SavedWork;
 }
 
 // App state

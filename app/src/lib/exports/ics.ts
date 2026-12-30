@@ -27,7 +27,7 @@ function floating(date: Date): string {
   return `${date.getFullYear()}${pad(date.getMonth() + 1)}${pad(date.getDate())}T${pad(date.getHours())}${pad(date.getMinutes())}00`;
 }
 
-function hash(text: string): string {
+export function hash(text: string): string {
   let value = 5381;
   for (const char of text) value = ((value * 33) ^ char.codePointAt(0)!) >>> 0;
   return value.toString(36);

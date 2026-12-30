@@ -238,6 +238,7 @@ export function generateTestData(
     maxOver,
     maxShifts,
     forbidBackToBack: config.forbidBackToBack,
+    evenShifts: true,
     backToBackGap: 2,
     guaranteeLevel,
     // Mirrors the app's default (off) unless the scenario or RELAX=1 says otherwise.

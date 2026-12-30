@@ -36,6 +36,7 @@ const LABELS = {
   maxShifts: 'Maximum shifts',
   guarantee: 'Everyone gets one of their top',
   backToBack: 'Back-to-back shifts',
+  even: 'Even out shift counts',
   gap: 'Hours that count as back-to-back',
   seed: 'Tie-break number',
   runId: 'Schedule ID',
@@ -102,7 +103,7 @@ export function checkValue(shifts: Shift[], volunteers: Volunteer[], settings: S
     volunteers.map(v => [v.name, number(v.preAssignedPoints), [...v.preferences].sort(), [...(v.unavailable ?? [])].sort(),
       time(v.arrives), time(v.leaves), v.skills ?? []]),
     [settings.minPoints, settings.maxOver, settings.maxShifts, settings.guaranteeLevel, settings.backToBackGap].map(number),
-    settings.forbidBackToBack, settings.seed
+    settings.forbidBackToBack, settings.evenShifts, settings.seed
   ]));
 }
 
@@ -154,6 +155,7 @@ export function buildEventFile({ shifts, volunteers, settings, result, manual, l
     [LABELS.maxShifts, settings.maxShifts, 'For each person'],
     [LABELS.guarantee, settings.guaranteeLevel, '0 means no promise'],
     [LABELS.backToBack, settings.forbidBackToBack ? 'Never' : 'Avoid', 'Never or Avoid'],
+    [LABELS.even, settings.evenShifts ? 'Yes' : 'No', 'Yes or No'],
     [LABELS.gap, settings.backToBackGap, 'Shifts closer together than this'],
     [LABELS.seed, settings.seed, 'Another number breaks ties differently'],
     ...(result ? [
@@ -223,6 +225,7 @@ export function readSavedWork(book: XLSX.WorkBook, shifts: Shift[], volunteers: 
   assign('seed', number(LABELS.seed, { whole: true }));
   if (/^never$/i.test(text(LABELS.backToBack))) settings.forbidBackToBack = true;
   else if (/^avoid$/i.test(text(LABELS.backToBack))) settings.forbidBackToBack = false;
+  if (/^(yes|no)$/i.test(text(LABELS.even))) settings.evenShifts = /^yes$/i.test(text(LABELS.even));
 
   const status = text(LABELS.status).toLowerCase();
   if (!scheduleSheet || (status !== 'optimal' && status !== 'feasible')) {

@@ -50,7 +50,7 @@ afterEach(() => vi.useRealTimers());
 describe('saving an event and opening it again', () => {
   const makeSchedule = () => {
     reopen(template(), 'template.xlsx');
-    store().updateSettings({ minPoints: 3, maxOver: 2.5, maxShifts: 7, forbidBackToBack: true, backToBackGap: 1.5, guaranteeLevel: 4 });
+    store().updateSettings({ minPoints: 3, maxOver: 2.5, maxShifts: 7, forbidBackToBack: true, evenShifts: false, backToBackGap: 1.5, guaranteeLevel: 4 });
     store().updateShift('3', { capacity: 5, points: 2.75 });
     store().updateVolunteer(store().volunteers[2].name, { preAssignedPoints: 1.5 });
     const [a, b, c, d] = store().volunteers.map(v => v.name);

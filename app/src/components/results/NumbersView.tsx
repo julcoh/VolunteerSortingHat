@@ -36,19 +36,25 @@ export function NumbersView({ schedule }: { schedule: Schedule }) {
   for (const p of metrics.people) hours.set(p.totalHours, (hours.get(p.totalHours) ?? 0) + 1);
   const hourRows = [...hours].sort((a, b) => a[0] - b[0]).map(([h, count]) => ({ label: `${formatHours(h)} hours`, count }));
 
+  const counts = new Map<number, number>();
+  for (const p of metrics.people) counts.set(p.shifts.length, (counts.get(p.shifts.length) ?? 0) + 1);
+  const countRows = [...counts].sort((a, b) => a[0] - b[0]).map(([n, count]) => ({ label: n === 1 ? '1 shift' : `${n} shifts`, count }));
+
   const facts: [string, string][] = [
     ['Average score', metrics.averageSatisfaction === null ? 'No preferences' : `${metrics.averageSatisfaction.toFixed(2)} of 5`],
     ['Lowest score', metrics.lowestSatisfaction === null ? 'No preferences' : `${metrics.lowestSatisfaction.toFixed(2)} of 5`],
     ['Hours allowed', `${formatHours(settings.minPoints)} to ${formatHours(settings.minPoints + settings.maxOver)}`],
     ['Most shifts allowed', String(settings.maxShifts)],
     ['Everyone gets', settings.guaranteeLevel > 0 ? `One of their top ${settings.guaranteeLevel}` : 'No promise'],
-    ['Back-to-back shifts', settings.forbidBackToBack ? 'Never' : 'Avoided']
+    ['Back-to-back shifts', settings.forbidBackToBack ? 'Never' : 'Avoided'],
+    ['Even out shift counts', settings.evenShifts ? 'On' : 'Off']
   ];
 
   return (
     <div className="grid gap-10 lg:grid-cols-2">
       <Bars title="Assignments by choice" rows={[...top, { label: 'Lower choice', count: lower }, { label: 'Not ranked', count: metrics.unranked }]} />
       <Bars title="People by hours" note="Counting hours already worked" rows={hourRows} />
+      <Bars title="People by number of shifts" rows={countRows} />
       <section>
         <h2 className="text-xl font-bold">Scores and rules</h2>
         <p className="text-soft">A first choice scores 5, a fifth scores 1</p>

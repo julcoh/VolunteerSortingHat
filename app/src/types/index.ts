@@ -66,6 +66,9 @@ export interface Settings {
   maxShifts: number;      // Maximum number of shifts per volunteer
   forbidBackToBack: boolean;  // If true, back-to-back shifts are forbidden; if false, just penalized
 
+  /** Keep the number of shifts each person gets close to the typical number. */
+  evenShifts: boolean;
+
   // Advanced settings (shown in collapsible section)
   backToBackGap: number;  // Hours between shifts to consider them "back-to-back" (default: 2)
   guaranteeLevel: number; // Everyone gets at least one shift from their top N preferences (0 = no guarantee)

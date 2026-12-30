@@ -26,7 +26,8 @@ export { maxConcurrentCapacity } from './diagnose';
  *   2. Fair   - search for the best deal that can be given to the least lucky
  *               person, measured as their average satisfaction per shift.
  *   3. Polish - holding that floor, get as many people as possible their top
- *               choices, and avoid back-to-back shifts.
+ *               choices, avoid back-to-back shifts, and keep the number of
+ *               shifts people get close together.
  *
  * Steps 1 and 2 only ask "is there a schedule like this?", so each stops at the
  * first answer it finds. Only step 3 searches for the best one.
@@ -55,6 +56,13 @@ const MAX_DENOMINATOR = 5;
 
 /** What a back-to-back pair costs, against 5 for a first choice. */
 const BACK_TO_BACK_PENALTY = 10;
+
+/**
+ * What each shift above or below the typical number costs. Equal hours can be
+ * two long shifts or four short ones, and people compare the count. A cost per
+ * shift stands in for squared deviation, which would not be linear.
+ */
+const UNEVEN_PENALTY = 5;
 
 /** Hours are compared in hundredths, so quarter hours stay exact. */
 const HOUR_SCALE = 100;
@@ -312,6 +320,8 @@ export async function solveShiftAssignment(input: SolverInput): Promise<SolverRe
 // The mathematical model: one yes/no variable per person and shift.
 // ---------------------------------------------------------------------------
 
+/** Something allowed at a price: a variable of 0 or more, and its cost. */
+type Penalty = { variable: number; cost: number };
 type Row = { vars: number[]; coefs: number[]; lower: number; upper: number };
 
 function createModel(shifts: Shift[], volunteers: Volunteer[], settings: Settings, locked: Assignment[]) {
@@ -361,11 +371,19 @@ function createModel(shifts: Shift[], volunteers: Volunteer[], settings: Setting
   const boundByFloor = (person: Person, floor: number) =>
     person.scored && ![...person.pinned].some(id => (person.weights.get(id) ?? 0) < floor);
 
+  // Everyone within this range is as even as whole shifts allow.
+  const slots = shifts.reduce((sum, s) => sum + s.capacity, 0);
+  const typical = slots / Math.max(1, people.filter(p => p.options.size > 0).length);
+  const fewest = Math.floor(typical + 1e-9);
+  const most = Math.ceil(typical - 1e-9);
+  /** Hours already worked are a fair reason for fewer shifts, so nobody is pulled up. */
+  const mayHaveFewer = (person: Person) => person.volunteer.preAssignedPoints > 0;
+
   function build(rules: Rules, floor: number, goal: Goal): string | null {
     const rows: Row[] = [];
     const costs = new Array<number>(count).fill(0);
     let extraVars = 0;
-    const penalties: number[] = [];
+    const penalties: Penalty[] = [];
 
     for (const shift of shifts) {
       const vars = people.flatMap(p => p.options.get(shift.id) ?? []);
@@ -407,6 +425,17 @@ function createModel(shifts: Shift[], volunteers: Volunteer[], settings: Setting
         upper: Math.ceil(Math.max(band.max + rules.extraHours, pinnedHours) * HOUR_SCALE - 1e-6)
       });
       atMost(ids, rules.maxShifts);
+      if (goal === 'best' && settings.evenShifts) {
+        const ones = all.map(() => 1);
+        const over = count + extraVars++;
+        penalties.push({ variable: over, cost: UNEVEN_PENALTY });
+        rows.push({ vars: [...all, over], coefs: [...ones, -1], lower: -Infinity, upper: most });
+        if (!mayHaveFewer(person)) {
+          const under = count + extraVars++;
+          penalties.push({ variable: under, cost: UNEVEN_PENALTY });
+          rows.push({ vars: [...all, under], coefs: [...ones, 1], lower: fewest, upper: Infinity });
+        }
+      }
 
       // At least one shift, from their top choices where that is promised
       const promised = rules.guarantee > 0
@@ -426,7 +455,7 @@ function createModel(shifts: Shift[], volunteers: Volunteer[], settings: Setting
           rows.push({ vars: [a, b], coefs: [1, 1], lower: -Infinity, upper: 1 });
         } else if (goal === 'best') {
           const both = count + extraVars++;
-          penalties.push(both);
+          penalties.push({ variable: both, cost: BACK_TO_BACK_PENALTY });
           rows.push({ vars: [a, b, both], coefs: [1, 1, -1], lower: -Infinity, upper: 1 });
         }
       }
@@ -494,6 +523,10 @@ function createModel(shifts: Shift[], volunteers: Volunteer[], settings: Setting
     for (const person of people) {
       const ids = new Set(byPerson.get(person.volunteer.name) ?? []);
       for (const id of ids) total += person.weights.get(id)!;
+      if (settings.evenShifts && person.options.size > 0) {
+        const short = mayHaveFewer(person) ? 0 : Math.max(0, fewest - ids.size);
+        total -= UNEVEN_PENALTY * (Math.max(0, ids.size - most) + short);
+      }
       if (settings.forbidBackToBack) continue;
       for (const [a, b] of sequential) if (ids.has(a) && ids.has(b)) total -= BACK_TO_BACK_PENALTY;
     }
@@ -536,7 +569,7 @@ function simultaneousGroups(shifts: Shift[]): string[][] {
 }
 
 /** Write the model in the CPLEX LP text format that HiGHS reads. */
-function toLpFormat(costs: number[], penalties: number[], rows: Row[], binaries: number): string {
+function toLpFormat(costs: number[], penalties: Penalty[], rows: Row[], binaries: number): string {
   const number = (value: number) => {
     const rounded = Math.round(value * 1e7) / 1e7;
     return `${rounded < 0 ? '-' : '+'} ${Math.abs(rounded).toFixed(7).replace(/\.?0+$/, '')}`;
@@ -546,7 +579,7 @@ function toLpFormat(costs: number[], penalties: number[], rows: Row[], binaries:
 
   const objective = [
     ...costs.map((cost, i) => term(cost, i)),
-    ...penalties.map(variable => term(BACK_TO_BACK_PENALTY, variable))
+    ...penalties.map(({ variable, cost }) => term(cost, variable))
   ].join(' ');
 
   const lines: string[] = [];

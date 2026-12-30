@@ -270,6 +270,8 @@ export const useAppStore = create<AppState>()(
       // A run cannot survive a reload, so land on the page it started from.
       merge: (saved, current) => {
         const merged = { ...current, ...(saved as Partial<AppState> | undefined) };
+        // Work saved by an earlier version lacks any setting added since.
+        merged.settings = { ...defaultSettings(), ...merged.settings };
         if (merged.step === 'solving') merged.step = merged.shifts.length > 0 ? 'review' : 'upload';
         return merged;
       }

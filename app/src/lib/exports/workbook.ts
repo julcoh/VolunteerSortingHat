@@ -87,6 +87,7 @@ export function buildWorkbook(data: ScheduleExport): XLSX.WorkBook {
     ['Got their first choice', `${metrics.gotFirstChoice} of ${metrics.ranked}`],
     ['Got a top 3 choice', `${metrics.gotTopThree} of ${metrics.ranked}`],
     ['Total hours per person', `${formatHours(metrics.leastHours)} to ${formatHours(metrics.mostHours)}`],
+    ['Shifts per person', `${Math.min(...metrics.people.map(p => p.shifts.length))} to ${Math.max(...metrics.people.map(p => p.shifts.length))}`],
     ['Back-to-back shifts', metrics.backToBack],
     ['Average score', score(metrics.averageSatisfaction)],
     ['Lowest score', score(metrics.lowestSatisfaction)],
@@ -98,6 +99,7 @@ export function buildWorkbook(data: ScheduleExport): XLSX.WorkBook {
     ['Maximum shifts', settings.maxShifts],
     ['Everyone gets one of their', settings.guaranteeLevel > 0 ? `top ${settings.guaranteeLevel}` : 'no promise'],
     ['Back-to-back', settings.forbidBackToBack ? 'Never' : 'Avoided'],
+    ['Even out shift counts', settings.evenShifts ? 'On' : 'Off'],
     ['Seed', settings.seed],
     ...(adjustments.length > 0 ? [[], ['Rules loosened to fill every shift'], ...adjustments.map(a => [a])] : []),
     ...(issues.length > 0 ? [[], ['To check'], ...issues.map(i => [i.message])] : [])

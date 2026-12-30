@@ -42,6 +42,7 @@ export function makeSettings(overrides: Partial<Settings> = {}): Settings {
     maxOver: 2,
     maxShifts: 4,
     forbidBackToBack: false,
+    evenShifts: true,
     backToBackGap: 2,
     guaranteeLevel: 3,
     detectedGuarantee: 3,

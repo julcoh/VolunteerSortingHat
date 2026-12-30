@@ -1,7 +1,7 @@
 import { WandSparkles } from 'lucide-react';
 import { formatHours } from '../../lib/dates';
 import { useAppStore } from '../../store/appStore';
-import { Button, Field, NumberInput } from '../ui';
+import { Button, Field, NumberInput, Switch } from '../ui';
 
 export function SettingsPanel() {
   const settings = useAppStore(s => s.settings);
@@ -80,6 +80,12 @@ export function SettingsPanel() {
               onChange={backToBackGap => update({ backToBackGap })}
             />
           )}
+        </Field>
+        <Field
+          label="Even out shift counts" hint="Everyone gets about the same number"
+          tip="Without this, one person can get two long shifts while another gets four short ones for the same hours. Evening that out can cost a few people their first choice. Every slot is still filled, and the least lucky person does just as well."
+        >
+          {ids => <Switch id={ids.id} aria-describedby={ids.describedBy} on={settings.evenShifts} onChange={evenShifts => update({ evenShifts })} />}
         </Field>
       </div>
     </section>

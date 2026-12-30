@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from 'react';
-import { ChevronDown, CircleCheck, Info, OctagonAlert, TriangleAlert, X, type LucideIcon } from 'lucide-react';
+import { ChevronDown, CircleCheck, CircleHelp, Info, OctagonAlert, TriangleAlert, X, type LucideIcon } from 'lucide-react';
 
 type ButtonLook = 'primary' | 'secondary' | 'quiet' | 'danger';
 
@@ -214,15 +214,83 @@ export function Tabs<T extends string>({ label, tabs, value, onChange, children 
   );
 }
 
-export function Field({ label, hint, children }: {
+/** A longer explanation behind a small button. Opens on hover, focus or tap; Escape closes it. */
+function Tip({ about, children }: { about: string; children: ReactNode }) {
+  const id = useId();
+  const box = useRef<HTMLSpanElement>(null);
+  const [near, setNear] = useState(false);
+  const [kept, setKept] = useState(false);
+  const open = near || kept;
+  useEffect(() => {
+    if (!open) return;
+    const close = () => { setNear(false); setKept(false); };
+    const outside = (e: PointerEvent) => { if (!box.current?.contains(e.target as Node)) close(); };
+    const escape = (e: KeyboardEvent) => { if (e.key === 'Escape') close(); };
+    document.addEventListener('pointerdown', outside);
+    document.addEventListener('keydown', escape);
+    return () => {
+      document.removeEventListener('pointerdown', outside);
+      document.removeEventListener('keydown', escape);
+    };
+  }, [open]);
+  return (
+    <span
+      ref={box}
+      onPointerEnter={e => { if (e.pointerType === 'mouse') setNear(true); }}
+      onPointerLeave={() => setNear(false)}
+    >
+      <button
+        type="button"
+        aria-label={`About: ${about}`}
+        aria-describedby={open ? id : undefined}
+        onClick={() => setKept(!kept)}
+        onFocus={e => { if (e.currentTarget.matches(':focus-visible')) setNear(true); }}
+        onBlur={() => { setNear(false); setKept(false); }}
+        className="-my-3 inline-flex size-11 items-center justify-center rounded-lg align-middle text-soft hover:text-ink"
+      >
+        <CircleHelp aria-hidden className="size-5" />
+      </button>
+      {open && (
+        // Padding, not margin, so the pointer can cross onto the text.
+        <span id={id} role="tooltip" className="absolute inset-x-0 bottom-full z-10 block pb-1">
+          <span className="block rounded-xl border border-edge bg-paper p-3 text-sm font-normal text-ink shadow-lg">{children}</span>
+        </span>
+      )}
+    </span>
+  );
+}
+
+/** On or off. The word is always shown, so it never rests on colour or position. */
+export function Switch({ on, onChange, ...rest }: {
+  on: boolean;
+  onChange: (on: boolean) => void;
+  id?: string;
+  'aria-describedby'?: string;
+}) {
+  return (
+    <button type="button" role="switch" aria-checked={on} onClick={() => onChange(!on)} className="flex min-h-11 items-center gap-3 rounded-lg pr-2 font-semibold" {...rest}>
+      <span aria-hidden className={`flex h-7 w-12 items-center rounded-full border-2 px-0.5 transition-colors ${on ? 'justify-end border-action bg-action' : 'border-edge bg-paper'}`}>
+        <span className={`size-5 rounded-full ${on ? 'bg-on-action' : 'bg-edge'}`} />
+      </span>
+      <span aria-hidden>{on ? 'On' : 'Off'}</span>
+    </button>
+  );
+}
+
+export function Field({ label, hint, tip, children }: {
   label: string;
   hint?: ReactNode;
+  /** A longer explanation, behind a small button beside the label. */
+  tip?: ReactNode;
   children: (ids: { id: string; describedBy: string | undefined }) => ReactNode;
 }) {
   const id = useId();
   return (
-    <div>
-      <label htmlFor={id} className="mb-1 block font-semibold">{label}</label>
+    <div className="relative">
+      <div className="mb-1">
+        <label htmlFor={id} className="font-semibold">{label}</label>
+        {tip && <Tip about={label}>{tip}</Tip>}
+      </div>
       {children({ id, describedBy: hint ? `${id}-hint` : undefined })}
       {hint && <p id={`${id}-hint`} className="mt-1 text-sm text-soft">{hint}</p>}
     </div>

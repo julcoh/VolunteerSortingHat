@@ -182,9 +182,10 @@ function Details() {
         <p>That floor is locked in. Nothing done afterwards for anyone else can push a person below it.</p>
         <p>People who sent no preferences are left out of this, since any shift would score 0 for them. So is anyone you pinned to a shift.</p>
       </Disclosure>
-      <Disclosure title="How favorites are weighed against rest">
+      <Disclosure title="How favorites are weighed against rest and evenness">
         <p>With the floor locked in, the hat looks for the highest total score. Each back-to-back pair of shifts takes 10 off, as much as two first choices add. So one is only used when avoiding it would cost more than that, or when there is no other way.</p>
         <p>You choose how much rest counts as enough, and you can forbid back-to-backs altogether.</p>
+        <p>The typical number of shifts is all the slots divided by all the people. If that comes to 3.5, then 3 or 4 is even. Each shift above or below that takes 5 off, as much as one first choice adds. People with hours already worked can have fewer without any cost.</p>
       </Disclosure>
       <Disclosure title="How the suggested rules are worked out">
         <p>All the hours that need covering, divided by the number of people, gives the fair share. The suggested range is about an hour and a half wide with the fair share in the middle, so nobody works much more than anyone else. Hours someone already worked count toward theirs.</p>
@@ -211,8 +212,9 @@ function Details() {
             ['Lowest score in a typical event', '2.25 of 5'],
             ['Lowest score in the hardest event', '1.67 of 5'],
             ['Biggest gap in hours between two people', '1.5'],
-            ['Typical time to sort', '6 seconds'],
-            ['Longest time to sort', '59 seconds']
+            ['People with a typical number of shifts', '96%'],
+            ['Typical time to sort', '7 seconds'],
+            ['Longest time to sort', '100 seconds']
           ]}
         />
         <p>The more people want the same shifts, the lower the scores and the longer the wait. The number of people matters less.</p>
@@ -278,7 +280,7 @@ export function Help({ section }: { section: HelpSection }) {
             <ol className="list-decimal space-y-3 pl-5">
               <Point title="Every slot is filled.">Nobody is double-booked, or put on a shift they cannot work.</Point>
               <Point title="The least lucky person does as well as possible.">Somebody always gets the shortest straw. The hat makes that straw as long as it can.</Point>
-              <Point title="Then, as many favorites as possible.">Top choices are handed out wherever they do not make things worse for the least lucky, and back-to-back shifts are avoided.</Point>
+              <Point title="Then, as many favorites as possible.">Top choices are handed out wherever they do not make things worse for the least lucky, back-to-back shifts are avoided, and everyone gets about the same number of shifts.</Point>
             </ol>
             <Details />
           </Section>
@@ -309,8 +311,13 @@ export function Help({ section }: { section: HelpSection }) {
                 <p>Yes, with blocks. Give those shifts the same name in the Block column. Then, on the Review page, choose whether everyone takes one, or nobody takes more than a set number.</p>
                 <p>If a block has fewer slots than there are people, “everyone takes one” cannot hold, so its shifts are filled like any others.</p>
               </Disclosure>
+              <Disclosure title="Why do some people have more shifts than others?">
+                <p>Everyone’s hours are kept in the same range, but shifts are different lengths. Two long ones can count for as much as four short ones.</p>
+                <p>“Even out shift counts” on the Review page is on to begin with, and keeps most people within one shift of each other. Some may still have fewer or more, because of what they can work, hours they already worked, or a pin. Turn it off if only the hours matter to you.</p>
+              </Disclosure>
               <Disclosure title="Can an unpopular job count for more?">
                 <p>Yes. The Hours column is what a shift counts for, not how long it lasts. A 15-minute trash run can count for 2 hours.</p>
+                <p>If you want people who take those jobs to do fewer shifts in return, turn off “Even out shift counts” on the Review page.</p>
               </Disclosure>
               <Disclosure title="Will I get the same schedule twice?">
                 <p>Sorting the same data with the same rules normally gives the same schedule. If you redo a schedule without changing anything, the hat looks for a different one that is just as fair.</p>

@@ -7,6 +7,7 @@ export function defaultSettings(): Settings {
     maxOver: 2,
     maxShifts: 10,
     forbidBackToBack: false,
+    evenShifts: true,
     backToBackGap: 2,
     guaranteeLevel: 0,
     detectedGuarantee: 0,

@@ -99,7 +99,12 @@ are there is only asked for what they can reach.
    be silent.
 2. **Fair.** Raise the lowest average score anyone gets, as high as it will go.
 3. **Polish.** Hold that floor, and maximise top choices less a penalty for each
-   back-to-back.
+   back-to-back, and for each shift someone has outside the typical number
+   (slots over people, rounded down and up). That last part is `evenShifts`, on
+   by default. It is a linear stand-in for squared deviation, which HiGHS cannot
+   combine with whole-number variables. Being in this step only, it can never
+   cost a filled slot or the floor. People with hours already worked may fall
+   below the typical number for free.
 
 A first choice scores 5, a fifth 1, and lower ranks `1 / (rank - 4)`: little, but
 better than a shift nobody asked for. Fairness uses each person's **average per
@@ -210,6 +215,20 @@ The few points of first choices pay for avoiding back-to-back shifts, which the
 old second phase ignored. Three events hit a time limit. Results are in
 `benchmark-results/rebuild-full.md`; the times now were measured with four runs
 in parallel.
+
+Evening out shift counts, off and on, over the same 51 events with one fixed
+seed and ten runs in parallel:
+
+| | Off | On |
+|---|---|---|
+| People outside the typical number of shifts, of 2,463 | 164 | 90 |
+| Events where everyone is within one shift of each other | 9 | 21 |
+| Events where the lowest score fell | | 0 |
+| People who got their first choice, mean | 83.6% | 83.7% |
+| Time, median / longest | 7 s / 100 s | 7 s / 100 s |
+
+The longest run is the same event both ways. It is 59 s above and 100 s here
+because the tie-breaks differ, so expect that much spread.
 
 ## Security and deployment
 

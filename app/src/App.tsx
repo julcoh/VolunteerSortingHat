@@ -72,6 +72,7 @@ export default function App() {
   const step = useAppStore(s => s.step);
   const hasData = useAppStore(s => s.shifts.length > 0);
   const help = useAppStore(s => s.help);
+  const setStep = useAppStore(s => s.setStep);
   const { dark, toggle } = useTheme();
   useBrowserHistory();
 
@@ -83,10 +84,17 @@ export default function App() {
       </a>
       <header className="bg-band text-band-ink">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-1 px-4 py-2 sm:gap-x-6 sm:px-6">
-          <p className="flex min-h-11 items-center gap-2 font-display text-base sm:text-lg font-extrabold">
+          <button
+            type="button"
+            aria-label="Shift Sorting Hat, home"
+            // Like the steps, off while sorting: only Stop should end a run.
+            disabled={step === 'solving'}
+            onClick={() => { setStep('upload'); window.scrollTo(0, 0); }}
+            className="flex min-h-11 items-center gap-2 font-display text-base font-extrabold sm:text-lg"
+          >
             <span className="rounded-lg bg-marigold"><HatMark className="size-9" /></span>
             Shift Sorting Hat
-          </p>
+          </button>
           <Steps />
           <div className="ml-auto flex items-center">
             {hasData && step !== 'solving' && <StartOver />}

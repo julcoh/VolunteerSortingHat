@@ -38,6 +38,7 @@ const LABELS = {
   backToBack: 'Back-to-back shifts',
   gap: 'Hours that count as back-to-back',
   seed: 'Tie-break number',
+  runId: 'Schedule ID',
   status: 'Result',
   timeLimited: 'Search ran out of time',
   moreHours: 'Extra hours allowed',
@@ -158,6 +159,7 @@ export function buildEventFile({ shifts, volunteers, settings, result, manual, l
     ...(result ? [
       [],
       ['About the saved schedule', null, 'Written by the app, best left alone'],
+      ...known(LABELS.runId, result.runId),
       [LABELS.status, result.status],
       ...known(LABELS.timeLimited, result.timeLimited ? 'Yes' : undefined),
       ...known(LABELS.moreHours, changes.maxOverIncrease),
@@ -263,6 +265,7 @@ export function readSavedWork(book: XLSX.WorkBook, shifts: Shift[], volunteers: 
       schedule: {
         result: {
           status, assignments: original,
+          ...(text(LABELS.runId) ? { runId: text(LABELS.runId) } : {}),
           ...(/^yes$/i.test(text(LABELS.timeLimited)) ? { timeLimited: true } : {}),
           ...(Object.keys(autoAdjustments).length > 0 ? { autoAdjustments } : {})
         },

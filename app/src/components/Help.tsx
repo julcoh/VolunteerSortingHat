@@ -321,6 +321,7 @@ export function Help({ section }: { section: HelpSection }) {
               <Disclosure title="Can I come back later and change something?">
                 <p>Yes. Download “Everything” or just the “Event file”, and keep it. To carry on, drop either one in the hat on the first page. Your shifts, people, settings, schedule, hand changes and pins all come back, on any computer.</p>
                 <p>The event file is a normal Excel file, so you can also change it there first. It holds everyone’s choices, so share the other files with your crew and keep this one.</p>
+                <p>Each time the hat sorts, the schedule gets a new ID. File names end in the date and that ID, so files with the same ID belong together.</p>
               </Disclosure>
               <Disclosure title="Where is my data kept?">
                 <p>Only in this browser, so your work is still there if you close the page. There are no accounts or trackers. “Start over” erases it, so use that when you finish on a shared computer.</p>

@@ -121,6 +121,8 @@ export interface AutoAdjustments {
 export interface SolverResult {
   status: 'optimal' | 'feasible' | 'infeasible' | 'error';
   assignments: Assignment[];
+  /** Names this run of the sorter, so files made from it can be told from any other. */
+  runId?: string;
   message?: string;
 
   /** Fairness: the worst-off person averages at least this score per shift. */

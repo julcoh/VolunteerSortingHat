@@ -3,6 +3,7 @@ import { createJSONStorage, persist } from 'zustand/middleware';
 import type { AppStep, Assignment, ParsedData, Settings, Shift, SolverResult, Volunteer } from '../types';
 import { defaultSettings } from '../lib/defaultSettings';
 import { checkValue } from '../lib/eventFile';
+import { newRunId } from '../lib/runId';
 import { sameAssignments } from '../lib/scheduleValidation';
 import { detectOptimalSettings } from '../lib/solver/feasibilityChecker';
 import type { ProgressInfo } from '../lib/solver/shiftSolver';
@@ -195,7 +196,7 @@ export const useAppStore = create<AppState>()(
         setSolverResult: result => set(state => {
           const usable = result !== null && (result.status === 'optimal' || result.status === 'feasible');
           return {
-            solverResult: result,
+            solverResult: usable ? { ...result, runId: newRunId() } : result,
             solverStatus: result ? 'complete' : 'idle',
             resultStale: false,
             // Hand edits belonged to the old schedule. Pins carry over: they

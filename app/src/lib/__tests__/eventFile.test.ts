@@ -70,7 +70,7 @@ describe('saving an event and opening it again', () => {
     reopen();
     expect(store().parseErrors).toEqual([]);
     expect(snapshot()).toEqual(before);
-    expect(before).toMatchObject({ step: 'results', resultStale: false });
+    expect(before).toMatchObject({ step: 'results', resultStale: false, result: { runId: expect.stringMatching(/^\w{4}$/) } });
   });
 
   it('brings back a schedule that was never touched, or was out of date', () => {
@@ -86,7 +86,7 @@ describe('saving an event and opening it again', () => {
   it('opens from inside the zip of everything', () => {
     makeSchedule();
     const before = snapshot();
-    const zip = zipFiles([{ name: 'schedule.xlsx', content: 'x' }, { name: 'event-file.xlsx', content: new Uint8Array(write(build())) }]);
+    const zip = zipFiles([{ name: 'schedule.xlsx', content: 'x' }, { name: 'event-file_26-12-30_K7QM.xlsx', content: new Uint8Array(write(build())) }]);
     reopen(zip.buffer, 'schedule-everything.zip');
     expect(snapshot()).toEqual(before);
   });
@@ -175,12 +175,12 @@ describe('files that are not an event', () => {
 
   it('explains a zip that is broken or has no event in it', () => {
     expect(openFile('a.zip', bytes('nope')).errors).toEqual([expect.stringMatching(/could not be opened/)]);
-    expect(openFile('a.zip', zipFiles([{ name: 'x.ics', content: 'x' }]).buffer).errors).toEqual([expect.stringMatching(/no event-file\.xlsx inside/)]);
+    expect(openFile('a.zip', zipFiles([{ name: 'x.ics', content: 'x' }]).buffer).errors).toEqual([expect.stringMatching(/no event-file inside/)]);
   });
 
   it('points from a finished schedule to the event file', () => {
     const book = XLSX.utils.book_new();
     for (const name of ['Schedule', 'By person']) XLSX.utils.book_append_sheet(book, XLSX.utils.aoa_to_sheet([['a']]), name);
-    expect(openFile('schedule.xlsx', write(book)).errors).toEqual([expect.stringMatching(/finished schedule.*event-file\.xlsx/)]);
+    expect(openFile('schedule.xlsx', write(book)).errors).toEqual([expect.stringMatching(/finished schedule.*starts with event-file/)]);
   });
 });

@@ -7,6 +7,7 @@ import { buildCalendar, hasCalendarDates } from '../../lib/exports/ics';
 import { buildDailyRoster, buildPersonalSchedules } from '../../lib/exports/pdf';
 import { buildWorkbook } from '../../lib/exports/workbook';
 import { EVENT_FILE } from '../../lib/parser/openFile';
+import { fileStamp } from '../../lib/runId';
 import { useAppStore } from '../../store/appStore';
 import { Dialog, Notice } from '../ui';
 import type { Schedule } from './useSchedule';
@@ -34,39 +35,40 @@ export function DownloadDialog({ schedule, onClose }: { schedule: Schedule; onCl
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const { shifts, volunteers, settings, assignments, result, metrics } = schedule;
+  const stamp = fileStamp(result?.runId);
 
   const parts: Choice[] = [
     {
       icon: FileSpreadsheet, title: 'Spreadsheet', detail: 'The whole schedule, by shift and by person',
-      files: () => [excel('schedule.xlsx', buildWorkbook({
+      files: () => [excel(`schedule_${stamp}.xlsx`, buildWorkbook({
         shifts, volunteers, settings, assignments, result, edited: useAppStore.getState().hasManualEdits()
       }))]
     },
     {
       icon: ClipboardCheck, title: 'Sign-in sheets', detail: 'PDF, a page for each day with boxes to tick',
-      files: async () => [pdf('sign-in-sheets.pdf', await buildDailyRoster(shifts, assignments))]
+      files: async () => [pdf(`sign-in-sheets_${stamp}.pdf`, await buildDailyRoster(shifts, assignments))]
     },
     {
       icon: IdCard, title: 'Personal schedules', detail: 'PDF, each person’s own shifts to hand out',
-      files: async () => [pdf('personal-schedules.pdf', await buildPersonalSchedules(shifts, volunteers, settings, assignments))]
+      files: async () => [pdf(`personal-schedules_${stamp}.pdf`, await buildPersonalSchedules(shifts, volunteers, settings, assignments))]
     }
   ];
   if (hasCalendarDates(shifts)) {
     parts.push({
-      icon: CalendarDays, title: 'Calendars', detail: 'Zip, a calendar file for each person', zip: 'calendars.zip',
+      icon: CalendarDays, title: 'Calendars', detail: 'Zip, a calendar file for each person', zip: `calendars_${stamp}.zip`,
       files: () => metrics.people.filter(p => p.shifts.length > 0)
-        .map(p => ({ name: `${safeFilename(p.name)}.ics`, content: buildCalendar(p.name, p.shifts) }))
+        .map(p => ({ name: `${safeFilename(p.name)}_${stamp}.ics`, content: buildCalendar(p.name, p.shifts) }))
     });
   }
   const eventFile: Choice = {
     icon: Save, title: 'Event file', detail: 'Open it here later to change anything and redo the schedule',
     files: () => {
       const { manualAssignments, locked, resultStale } = useAppStore.getState();
-      return [excel(EVENT_FILE, buildEventFile({ shifts, volunteers, settings, result, manual: manualAssignments, locked, stale: resultStale }))];
+      return [excel(`${EVENT_FILE}_${stamp}.xlsx`, buildEventFile({ shifts, volunteers, settings, result, manual: manualAssignments, locked, stale: resultStale }))];
     }
   };
   const everything: Choice = {
-    icon: FolderArchive, title: 'Everything', detail: 'Zip, all of the files below', zip: 'schedule-everything.zip',
+    icon: FolderArchive, title: 'Everything', detail: 'Zip, all of the files below', zip: `everything_${stamp}.zip`,
     files: async () => (await Promise.all([...parts, eventFile].map(async part => {
       const made = await part.files();
       return part.zip ? made.map(file => ({ ...file, name: `calendars/${file.name}` })) : made;
@@ -90,6 +92,7 @@ export function DownloadDialog({ schedule, onClose }: { schedule: Schedule; onCl
   return (
     <Dialog title="Download" onClose={onClose}>
       {failed && <Notice tone="bad" live title="That download did not work">Try again, or pick another format.</Notice>}
+      <p className="mb-3 text-sm text-soft">File names end in <strong className="whitespace-nowrap text-ink">{stamp}</strong>, {result?.runId ? 'the date and this schedule’s ID' : 'the date'}.</p>
       <ul className="border-t border-line">
         {[everything, eventFile, ...parts].map(choice => (
           <li key={choice.title} className="border-b border-line">

@@ -185,7 +185,9 @@ Colours are named in `index.css` with a light and a dark value each, through
 styles. This needs browsers from 2024 on.
 
 Conventions: status never rests on colour alone, touch targets are 44px, dialogs
-are native `<dialog>`, and motion stops under `prefers-reduced-motion`.
+are native `<dialog>`, and motion stops under `prefers-reduced-motion`. Tooltips
+(`tip` on `Field`) follow ASD-STE100 Simplified Technical English, loosely: short
+sentences, active voice, one idea each.
 
 ## Testing
 

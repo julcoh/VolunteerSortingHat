@@ -32,8 +32,8 @@ export function BlockRules() {
 
   return (
     <section aria-labelledby="blocks">
-      <h2 id="blocks" className="text-2xl font-bold">Blocks</h2>
-      <ul className="mt-3 border-t border-line">
+      <h2 id="blocks" className="text-2xl font-bold sm:text-3xl">Blocks</h2>
+      <ul className="mt-4 border-t border-line">
         {blocks.map((block, i) => {
           const rule = blockRuleFor(block.name, settings.blockRules);
           const result = effect(block, rule, people);

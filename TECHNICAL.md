@@ -189,6 +189,11 @@ are native `<dialog>`, and motion stops under `prefers-reduced-motion`. Tooltips
 (`tip` on `Field`) follow ASD-STE100 Simplified Technical English, loosely: short
 sentences, active voice, one idea each.
 
+Spacing comes from two values in `index.css`: `gutter` (screen edge to content)
+and `section` (between sections), both wider on bigger screens. Every page uses
+the `page` utility, so all of them start on the same line. Inside a section, use
+steps of 8 px. Page titles, section titles and sub-titles each have one size.
+
 ## Testing
 
 `npm run check` in `app/` covers types, lint and tests. `randomBattery.test.ts`

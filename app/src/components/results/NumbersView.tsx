@@ -9,7 +9,7 @@ function Bars({ title, note, rows }: { title: string; note?: string; rows: { lab
     <section>
       <h2 className="text-xl font-bold">{title}</h2>
       {note && <p className="text-soft">{note}</p>}
-      <dl className="mt-3 grid grid-cols-[auto_1fr] items-center gap-x-4 gap-y-1.5">
+      <dl className="mt-4 grid grid-cols-[auto_1fr] items-center gap-x-4 gap-y-1.5">
         {rows.map(row => (
           <div key={row.label} className="col-span-2 grid grid-cols-subgrid items-center">
             <dt className="text-right whitespace-nowrap">{row.label}</dt>
@@ -51,14 +51,14 @@ export function NumbersView({ schedule }: { schedule: Schedule }) {
   ];
 
   return (
-    <div className="grid gap-10 lg:grid-cols-2">
+    <div className="grid gap-12 lg:grid-cols-2">
       <Bars title="Assignments by choice" rows={[...top, { label: 'Lower choice', count: lower }, { label: 'Not ranked', count: metrics.unranked }]} />
       <Bars title="People by hours" note="Counting hours already worked" rows={hourRows} />
       <Bars title="People by number of shifts" rows={countRows} />
       <section>
         <h2 className="text-xl font-bold">Scores and rules</h2>
         <p className="text-soft">A first choice scores 5, a fifth scores 1</p>
-        <dl className="mt-3 border-t border-line">
+        <dl className="mt-4 border-t border-line">
           {facts.map(([name, value]) => (
             <div key={name} className="flex justify-between gap-4 border-b border-line py-2">
               <dt>{name}</dt>

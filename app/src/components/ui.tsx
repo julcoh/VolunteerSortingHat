@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from 'react';
-import { ChevronDown, CircleCheck, CircleHelp, Info, OctagonAlert, TriangleAlert, X, type LucideIcon } from 'lucide-react';
+import { ArrowLeft, ChevronDown, CircleCheck, CircleHelp, Info, OctagonAlert, TriangleAlert, X, type LucideIcon } from 'lucide-react';
 
 type ButtonLook = 'primary' | 'secondary' | 'quiet' | 'danger';
 
@@ -44,6 +44,11 @@ export function IconButton({ label, icon: Icon, className = '', ...rest }: {
   );
 }
 
+/** The way back at the top of a page, with its words on the same lines as the page's own. */
+export function BackLink({ children, onClick }: { children: ReactNode; onClick: () => void }) {
+  return <Button look="quiet" icon={ArrowLeft} onClick={onClick} className="-mt-2.5 mb-2 -ml-4">{children}</Button>;
+}
+
 type Tone = 'good' | 'info' | 'warn' | 'bad';
 
 const TONES: Record<Tone, { box: string; mark: string; icon: LucideIcon }> = {
@@ -64,7 +69,7 @@ export function Notice({ tone, title, children, action, live = false }: {
 }) {
   const { box, mark, icon: Icon } = TONES[tone];
   return (
-    <div role={live ? (tone === 'bad' ? 'alert' : 'status') : undefined} className={`flex flex-wrap items-start gap-x-4 gap-y-3 rounded-xl p-4 ${box}`}>
+    <div role={live ? (tone === 'bad' ? 'alert' : 'status') : undefined} className={`flex flex-wrap gap-x-4 gap-y-3 rounded-xl p-4 ${children ? 'items-start' : 'items-center'} ${box}`}>
       <div className="flex min-w-0 flex-1 basis-64 gap-3">
         <Icon aria-hidden className={`mt-0.5 size-5 shrink-0 ${mark}`} />
         <div className="min-w-0 flex-1">
@@ -190,7 +195,7 @@ export function Tabs<T extends string>({ label, tabs, value, onChange, children 
   };
   return (
     <div>
-      <div role="tablist" aria-label={label} onKeyDown={move} className="flex gap-1 overflow-x-auto border-b border-line p-1 pb-0">
+      <div role="tablist" aria-label={label} onKeyDown={move} className="flex gap-1 overflow-x-auto border-b border-line">
         {tabs.map(tab => (
           <button
             key={tab.id}
@@ -201,7 +206,8 @@ export function Tabs<T extends string>({ label, tabs, value, onChange, children 
             aria-controls={`${base}-panel`}
             tabIndex={tab.id === value ? 0 : -1}
             onClick={() => onChange(tab.id)}
-            className={`-mb-px min-h-11 border-b-3 px-4 font-semibold whitespace-nowrap ${
+            // The row scrolls sideways, so an outline outside the tab would be cut off.
+            className={`-mb-px min-h-11 border-b-3 px-4 font-semibold whitespace-nowrap focus-visible:-outline-offset-3 ${
               tab.id === value ? 'border-action text-ink' : 'border-transparent text-soft hover:text-ink'
             }`}
           >
@@ -209,7 +215,7 @@ export function Tabs<T extends string>({ label, tabs, value, onChange, children 
           </button>
         ))}
       </div>
-      <div role="tabpanel" id={`${base}-panel`} aria-labelledby={`${base}-${value}`} className="pt-5">{children}</div>
+      <div role="tabpanel" id={`${base}-panel`} aria-labelledby={`${base}-${value}`} className="pt-6">{children}</div>
     </div>
   );
 }

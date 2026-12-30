@@ -39,13 +39,13 @@ export function Review() {
 
   return (
     <>
-      <div className="mx-auto max-w-6xl space-y-10 px-4 pt-8 sm:px-6">
+      <div className="page space-y-section pt-8">
         <div>
-          <h1 className="text-3xl font-extrabold">Check your event</h1>
-          <p className="mt-1 text-lg text-soft">
+          <h1 className="text-3xl font-extrabold sm:text-4xl">Check your event</h1>
+          <p className="mt-2 text-lg text-soft">
             {volunteers.length} people for {slots} slots across {shifts.length} shifts, {formatHours(hours)} hours in all
           </p>
-          <div className="mt-5 space-y-3">
+          <div className="mt-8 space-y-3 empty:hidden">
             <LastRun />
             {errors.map(issue => (
               <Notice key={issue.title} tone="bad" title={issue.title}><ShortList items={issue.details} /></Notice>
@@ -54,7 +54,7 @@ export function Review() {
               <Notice tone="warn" title="Worth a look in your file"><ShortList items={parseWarnings} /></Notice>
             )}
             {warnings.length > 0 && (
-              <div className="grid gap-3 md:grid-cols-2">
+              <div className={`grid gap-3 ${warnings.length > 1 ? 'md:grid-cols-2' : ''}`}>
                 {warnings.map(issue => (
                   <Notice key={issue.title} tone="warn" title={issue.title}><ShortList items={issue.details} first={3} /></Notice>
                 ))}
@@ -68,8 +68,8 @@ export function Review() {
         <DataTables />
       </div>
 
-      <div className="sticky bottom-0 z-10 mt-10 border-t border-line bg-paper">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-end gap-3 px-4 py-3 sm:px-6">
+      <div className="sticky bottom-0 z-10 mt-section border-t border-line bg-paper">
+        <div className="page flex flex-wrap items-center justify-end gap-3 py-3">
           {errors.length > 0
             ? <p className="mr-auto font-semibold text-bad">Fix what is marked in red first</p>
             : locked.length > 0 && <p className="mr-auto text-soft">{locked.length} pinned {locked.length === 1 ? 'assignment' : 'assignments'} will stay</p>}

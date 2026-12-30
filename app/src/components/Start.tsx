@@ -1,20 +1,39 @@
-import { Download, FileSpreadsheet, Play } from 'lucide-react';
+import { ArrowRight, Download, FileSpreadsheet, Play } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { defaultSettings } from '../lib/defaultSettings';
 import { openFile } from '../lib/parser/openFile';
 import { useAppStore } from '../store/appStore';
 import { Hat } from './Hat';
 import { Story } from './Story';
-import { showHelp } from './useAppEffects';
+import { canOpen, showHelp } from './useAppEffects';
 import { Button, Notice, ShortList } from './ui';
 
 const TEMPLATE = '/ShiftSortingHat_InputTemplate.xlsx';
 
+/** The way back into an event that is already open, saying which one it is. */
+function Resume() {
+  const people = useAppStore(s => s.volunteers.length);
+  const shifts = useAppStore(s => s.shifts.length);
+  const setStep = useAppStore(s => s.setStep);
+  const outdated = useAppStore(s => s.resultStale);
+  if (shifts === 0) return null;
+  const scheduled = canOpen('results') && !outdated;
+  return (
+    <section aria-labelledby="resume" className="mt-6 flex max-w-lg flex-wrap items-center justify-between gap-x-6 gap-y-3 rounded-2xl bg-paper p-4 text-ink">
+      <div>
+        <h2 id="resume" className="text-lg font-bold">{scheduled ? 'Your schedule is ready' : 'Pick up where you left off'}</h2>
+        <p className="text-sm text-soft">{people} {people === 1 ? 'person' : 'people'}, {shifts} {shifts === 1 ? 'shift' : 'shifts'}</p>
+      </div>
+      <Button look="primary" className="max-sm:w-full" onClick={() => setStep(scheduled ? 'results' : 'review')}>
+        {scheduled ? 'Open schedule' : 'Continue'}<ArrowRight aria-hidden className="size-5" />
+      </Button>
+    </section>
+  );
+}
+
 export function Start() {
   const setData = useAppStore(s => s.setData);
-  const setStep = useAppStore(s => s.setStep);
   const errors = useAppStore(s => s.parseErrors);
-  const hasData = useAppStore(s => s.shifts.length > 0);
   const [dragging, setDragging] = useState(false);
   const [busy, setBusy] = useState(false);
   const picker = useRef<HTMLInputElement>(null);
@@ -50,16 +69,17 @@ export function Start() {
   return (
     <>
       <div className="bg-band text-band-ink">
-        <div className="mx-auto grid max-w-6xl items-center gap-x-12 gap-y-8 px-4 pt-6 pb-12 sm:px-6 md:grid-cols-2 md:pt-10">
+        <div className="page grid items-center gap-x-12 gap-y-8 pt-8 pb-12 md:grid-cols-2">
           <div>
             <h1 className="text-4xl leading-tight font-extrabold sm:text-5xl lg:text-6xl">Fair shifts for your whole crew</h1>
             <p className="mt-4 max-w-lg text-lg">
-              Running a camp, a festival or a fundraiser? Tell the hat which shifts need people and who wants what. It
-              fills every slot, shares the good shifts around, and saves you the spreadsheet wrangling.
+              Running a camp, festival, or fundraiser? The Shift Sorting Hat optimizes volunteer happiness and ensures all
+              shifts are filled optimally. Free, no sign-up, your data stays here.
             </p>
-            <div className="mt-6 flex flex-wrap gap-3">
+            <Resume />
+            <div className="mt-6 flex flex-wrap gap-x-6 gap-y-3">
               <Button icon={Play} onClick={trySample} disabled={busy}>Try a sample</Button>
-              <a href={TEMPLATE} download className="inline-flex min-h-11 items-center gap-2 rounded-lg px-3 font-semibold underline underline-offset-4">
+              <a href={TEMPLATE} download className="inline-flex min-h-11 items-center gap-2 rounded-lg font-semibold underline underline-offset-4">
                 <Download aria-hidden className="size-5" />Get the template
               </a>
             </div>
@@ -69,7 +89,7 @@ export function Start() {
             onDragOver={e => { e.preventDefault(); setDragging(true); }}
             onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setDragging(false); }}
             onDrop={e => { e.preventDefault(); setDragging(false); open(e.dataTransfer.files[0]); }}
-            className={`flex flex-col items-center rounded-3xl border-3 border-dashed px-4 py-6 text-center transition-colors ${
+            className={`flex flex-col items-center rounded-3xl border-3 border-dashed p-6 text-center transition-colors ${
               dragging ? 'border-action bg-paper text-ink' : 'border-band-ink/50'
             }`}
           >
@@ -84,7 +104,7 @@ export function Start() {
               aria-hidden
               onChange={e => { open(e.target.files?.[0]); e.target.value = ''; }}
             />
-            <Button look="primary" icon={FileSpreadsheet} className="mt-3" disabled={busy} onClick={() => picker.current?.click()}>
+            <Button look="primary" icon={FileSpreadsheet} className="mt-4" disabled={busy} onClick={() => picker.current?.click()}>
               {busy ? 'Opening' : 'Choose a file'}
             </Button>
             <p className="mt-3 text-sm">Or an event you saved before. It never leaves this computer.</p>
@@ -93,14 +113,11 @@ export function Start() {
         </div>
       </div>
 
-      <div className="mx-auto max-w-3xl space-y-4 px-4 not-empty:pt-8 sm:px-6">
-        {errors.length > 0 && (
+      {errors.length > 0 && (
+        <div className="page pt-8">
           <Notice tone="bad" live title="That file needs a fix"><ShortList items={errors} first={6} /></Notice>
-        )}
-        {hasData && errors.length === 0 && (
-          <Notice tone="info" title="Your last file is still open" action={<Button onClick={() => setStep('review')}>Continue</Button>} />
-        )}
-      </div>
+        </div>
+      )}
       <Story />
     </>
   );

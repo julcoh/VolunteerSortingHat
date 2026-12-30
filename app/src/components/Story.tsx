@@ -1,17 +1,16 @@
-import { ArrowRight, ListChecks } from 'lucide-react';
+import { ListChecks } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { signUpSheet, sortingHat, type ExampleResult } from '../lib/example';
 import { ordinal } from '../lib/placement';
 import { useAppStore } from '../store/appStore';
 import { RankChip } from './results/Chip';
 import { Button } from './ui';
-import { showHelp } from './useAppEffects';
 
 function Outcome({ title, people, children }: { title: string; people: ExampleResult[]; children: ReactNode }) {
   return (
     <section>
       <h3 className="text-xl font-bold">{title}</h3>
-      <ul className="mt-3 border-t border-line">
+      <ul className="mt-4 border-t border-line">
         {people.map(person => (
           <li key={person.name} className="flex items-center gap-3 border-b border-line py-3">
             <span className="w-10 shrink-0 font-semibold">{person.name}</span>
@@ -26,7 +25,7 @@ function Outcome({ title, people, children }: { title: string; people: ExampleRe
           </li>
         ))}
       </ul>
-      <p className="mt-3">{children}</p>
+      <p className="mt-4">{children}</p>
     </section>
   );
 }
@@ -35,7 +34,7 @@ function Step({ title, children }: { title: string; children: ReactNode }) {
   return (
     <li className="border-t-3 border-marigold pt-4">
       <h3 className="text-xl font-bold">{title}</h3>
-      <div className="mt-1 space-y-4 text-soft">{children}</div>
+      <div className="mt-2 space-y-4 text-soft">{children}</div>
     </li>
   );
 }
@@ -44,23 +43,22 @@ function Step({ title, children }: { title: string; children: ReactNode }) {
 export function Story() {
   const setStep = useAppStore(s => s.setStep);
   return (
-    <div className="mx-auto max-w-6xl space-y-16 px-4 pt-14 sm:px-6 md:space-y-20 md:pt-20">
+    <div className="page space-y-section pt-section">
       <section aria-labelledby="why">
-        <h2 id="why" className="text-3xl font-extrabold sm:text-4xl">Somebody has to do the dishes</h2>
-        <p className="mt-3 max-w-2xl text-lg">
-          On a sign-up sheet, the first person takes the good shifts and the last one gets the leftovers. The hat reads
-          every wish list at once and gives the least lucky person the best deal it can.
+        <h2 id="why" className="text-2xl font-bold sm:text-3xl">Somebody has to do the dishes</h2>
+        <p className="mt-4 max-w-2xl text-lg">
+          First-come first-serve signups are not equitable. This system is asynchronous, optimally fair, and makes things
+          easy. The hat gives the least-lucky person the best deal possible.
         </p>
-        <p className="mt-3 max-w-2xl text-soft">Say six jobs need doing, two each. A score of 5 means only first choices, and 0 means nothing they asked for.</p>
-        <div className="mt-8 grid gap-x-12 gap-y-10 lg:grid-cols-2">
+        <div className="mt-8 grid gap-12 lg:grid-cols-2">
           <Outcome title="The sign-up sheet" people={signUpSheet()}>Cy signed up last and got both jobs nobody wanted.</Outcome>
           <Outcome title="The hat" people={sortingHat()}>Same wishes. Everyone gets one of their top two, and the dirty jobs are split.</Outcome>
         </div>
       </section>
 
       <section aria-labelledby="steps">
-        <h2 id="steps" className="text-3xl font-extrabold sm:text-4xl">From wish lists to sign-in sheets</h2>
-        <ol className="mt-8 grid gap-8 md:grid-cols-3">
+        <h2 id="steps" className="text-2xl font-bold sm:text-3xl">From wish lists to sign-in sheets</h2>
+        <ol className="mt-8 grid gap-x-12 gap-y-8 md:grid-cols-3">
           <Step title="Collect the wishes">
             <p>Everyone ranks the shifts they would like. Fill in the template, or use the answers from a sign-up form.</p>
             <Button icon={ListChecks} onClick={() => setStep('convert')}>Use form answers</Button>
@@ -72,16 +70,6 @@ export function Story() {
             <p>Swap people around if you like. Then download sign-in sheets, a personal schedule for everyone, and calendar files.</p>
           </Step>
         </ol>
-      </section>
-
-      <section aria-labelledby="who" className="rounded-3xl bg-band px-6 py-10 text-band-ink sm:px-10">
-        <h2 id="who" className="max-w-4xl text-2xl leading-snug font-bold sm:text-3xl">
-          For festival camps, conferences, school fairs, fundraisers, community kitchens and anything else that runs on goodwill
-        </h2>
-        <p className="mt-3 text-lg">Free to use, with no account.</p>
-        <Button look="primary" className="mt-6" onClick={() => showHelp()}>
-          See how it works<ArrowRight aria-hidden className="size-5" />
-        </Button>
       </section>
     </div>
   );

@@ -33,10 +33,10 @@ export function SettingsPanel() {
   return (
     <section aria-labelledby="rules">
       <div className="flex min-h-11 flex-wrap items-center justify-between gap-x-4">
-        <h2 id="rules" tabIndex={-1} className="scroll-mt-6 text-2xl font-bold outline-none">Rules</h2>
+        <h2 id="rules" tabIndex={-1} className="scroll-mt-6 text-2xl font-bold sm:text-3xl outline-none">Rules</h2>
         {changed && <Button look="quiet" icon={WandSparkles} onClick={restore}>Use suggested</Button>}
       </div>
-      <div className="mt-3 grid gap-x-6 gap-y-5 sm:grid-cols-2 lg:grid-cols-3">
+      <div className="mt-4 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
         <Field label="Least hours each" tip={TIPS.least} hint={`Suggested: ${formatHours(suggested.min)}`}>
           {ids => (
             <NumberInput

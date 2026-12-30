@@ -27,7 +27,7 @@ export function AnswerFormat() {
           </tbody>
         </table>
       </div>
-      <ul className="list-disc space-y-2 pl-5">
+      <ul className="max-w-3xl list-disc space-y-2 pl-5">
         <li>
           <strong className="text-ink">Offer one option for each shift, with its date, times and job,</strong> worded like
           “Friday, Aug 28, 9:00 AM - 11:00 AM: Kitchen”. Choose your shifts on the form answers page and it writes them all, ready to copy.

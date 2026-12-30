@@ -10,6 +10,15 @@
   --font-sans: "Figtree Variable", ui-sans-serif, system-ui, sans-serif;
   --font-display: "Bricolage Grotesque Variable", "Figtree Variable", ui-sans-serif, sans-serif;
 
+  /*
+   * The two distances every page shares: from the edge of the screen, and
+   * between sections. Both are wider on a bigger screen (see below). Inside a
+   * section, steps of 8 px: 16 under a heading, 24 between blocks, 48 between
+   * columns of text.
+   */
+  --spacing-gutter: 1rem;
+  --spacing-section: 3rem;
+
   --color-paper: light-dark(#ffffff, #17162b);
   --color-surface: light-dark(#f4f4fa, #211f3b);
   --color-line: light-dark(#d9dae8, #3d3a60);
@@ -39,6 +48,8 @@
 }
 
 :root { color-scheme: light dark; }
+@media (width >= 40rem) { :root { --spacing-gutter: 1.5rem; } }
+@media (width >= 48rem) { :root { --spacing-section: 4rem; } }
 :root[data-theme="light"] { color-scheme: light; }
 :root[data-theme="dark"] { color-scheme: dark; }
 
@@ -52,6 +63,7 @@
     line-height: 1.5;
   }
   h1, h2, h3 { font-family: var(--font-display); text-wrap: balance; }
+  p, li { text-wrap: pretty; }
   button, label, summary, select { cursor: pointer; }
   button:disabled { cursor: not-allowed; }
   :focus-visible {
@@ -61,6 +73,14 @@
   }
   dialog::backdrop { background: rgb(20 18 42 / 0.55); }
   body:has(dialog[open]) { overflow: hidden; }
+}
+
+/* The column all content sits in, so every page starts on the same line. */
+@utility page {
+  margin-inline: auto;
+  width: 100%;
+  max-width: 72rem;
+  padding-inline: var(--spacing-gutter);
 }
 
 @utility input {

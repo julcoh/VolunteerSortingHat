@@ -51,9 +51,9 @@ export function Results() {
   ];
 
   return (
-    <div className="mx-auto max-w-6xl px-4 pt-8 sm:px-6">
+    <div className="page pt-8">
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <h1 className="text-3xl font-extrabold">
+        <h1 className="text-3xl font-extrabold sm:text-4xl">
           {open === 0 ? `All ${metrics.slots} slots filled` : `${open} of ${metrics.slots} slots still open`}
         </h1>
         <div className="flex flex-wrap gap-3">
@@ -62,7 +62,7 @@ export function Results() {
         </div>
       </div>
 
-      <dl className="mt-5 grid grid-cols-2 gap-x-8 gap-y-3 sm:flex sm:flex-wrap sm:gap-x-12">
+      <dl className="mt-6 grid grid-cols-2 gap-x-8 gap-y-3 sm:flex sm:flex-wrap sm:gap-x-12">
         {facts.map(([name, value]) => (
           <div key={name} className="flex flex-col-reverse">
             <dt className="text-sm text-soft">{name}</dt>

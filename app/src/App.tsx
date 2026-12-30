@@ -83,7 +83,7 @@ export default function App() {
         Skip to content
       </a>
       <header className="bg-band text-band-ink">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-1 px-4 py-2 sm:gap-x-6 sm:px-6">
+        <div className="page flex flex-wrap items-center gap-x-1 py-2 sm:gap-x-6">
           <button
             type="button"
             aria-label="Shift Sorting Hat, home"
@@ -106,7 +106,8 @@ export default function App() {
         </div>
       </header>
 
-      <main id="main" tabIndex={-1} className="flex-1 outline-none">
+      {/* The review page ends in a bar of its own, which sits right on the footer. */}
+      <main id="main" tabIndex={-1} className={`flex-1 outline-none ${step === 'review' && !help ? '' : 'pb-section'}`}>
         {help && <Help section={help} />}
         {/* Hidden rather than removed, so half-finished work is still there after. */}
         <div hidden={help !== null}>
@@ -118,8 +119,8 @@ export default function App() {
         </div>
       </main>
 
-      <footer className="mt-12 border-t border-line">
-        <div className="mx-auto flex max-w-6xl flex-wrap justify-between gap-x-6 gap-y-1 px-4 py-5 text-sm text-soft sm:px-6">
+      <footer className="border-t border-line">
+        <div className="page flex flex-wrap justify-between gap-x-6 gap-y-1 py-6 text-sm text-soft">
           <a className="underline underline-offset-2 hover:text-ink" href="https://github.com/julcoh/VolunteerSortingHat">Source code on GitHub</a>
           <span>Version {VERSION}</span>
         </div>

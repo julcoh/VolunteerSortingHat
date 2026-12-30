@@ -1,11 +1,11 @@
-import { ArrowLeft, Check, Copy, Download, FileCheck, FileSpreadsheet } from 'lucide-react';
+import { Check, Copy, Download, FileCheck, FileSpreadsheet } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 import { downloadBlob } from '../lib/exports/download';
 import { parseExcelFile } from '../lib/parser/excelParser';
 import { convertSignups, formOptions, normalizeLabel, type ConversionResult } from '../lib/parser/signupConverter';
 import { useAppStore } from '../store/appStore';
 import { AnswerFormat } from './AnswerFormat';
-import { Button, Field, Notice, ShortList } from './ui';
+import { BackLink, Button, Field, Notice, ShortList } from './ui';
 
 interface Picked {
   name: string;
@@ -29,7 +29,7 @@ function PickFile({ title, hint, file, onPick }: {
       onDragOver={e => { e.preventDefault(); setOver(true); }}
       onDragLeave={() => setOver(false)}
       onDrop={e => { e.preventDefault(); setOver(false); void take(e.dataTransfer.files[0]); }}
-      className={`min-w-0 rounded-2xl border-2 p-5 ${file ? 'border-good' : 'border-dashed border-edge'} ${over ? 'bg-surface' : ''}`}
+      className={`min-w-0 rounded-2xl border-2 p-6 ${file ? 'border-good' : 'border-dashed border-edge'} ${over ? 'bg-surface' : ''}`}
     >
       <h2 className="text-lg font-bold">{title}</h2>
       <p className="mt-1 text-soft">{hint}</p>
@@ -58,13 +58,13 @@ function FormOptions({ options }: { options: string[] }) {
     <section aria-labelledby="options">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h2 id="options" className="text-xl font-bold">Options for your form</h2>
+          <h2 id="options" className="text-2xl font-bold sm:text-3xl">Options for your form</h2>
           <p className="mt-1 text-soft">Still making the form? Paste these {options.length} into each choice question.</p>
         </div>
         <Button icon={copied ? Check : Copy} onClick={() => void copy()}><span aria-live="polite">{copied ? 'Copied' : 'Copy options'}</span></Button>
       </div>
       <textarea ref={box} readOnly aria-labelledby="options" rows={Math.min(8, options.length)} value={options.join('\n')}
-        className="input mt-3 h-auto w-full py-2 text-sm" />
+        className="input mt-4 h-auto w-full py-2 text-sm" />
     </section>
   );
 }
@@ -79,8 +79,8 @@ function ColumnChoice({ result, onName, onChoices }: {
   const others = headers.filter(h => h !== name);
   return (
     <section aria-labelledby="columns">
-      <h2 id="columns" className="text-xl font-bold">Columns in the answers</h2>
-      <div className="mt-3 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+      <h2 id="columns" className="text-2xl font-bold sm:text-3xl">Columns in the answers</h2>
+      <div className="mt-4 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
         <Field label="Name">
           {ids => (
             <select id={ids.id} className="input w-full" value={name} onChange={e => onName(e.target.value)}>
@@ -145,17 +145,17 @@ export function ConvertSignups() {
   }, [result]);
 
   return (
-    <div className="mx-auto max-w-4xl space-y-8 px-4 pt-6 sm:px-6">
+    <div className="page space-y-section pt-8">
       <div>
-        <Button look="quiet" icon={ArrowLeft} onClick={() => setStep('upload')} className="-ml-4">Back</Button>
-        <h1 className="mt-1 text-3xl font-extrabold">Turn form answers into a file</h1>
+        <BackLink onClick={() => setStep('upload')}>Back</BackLink>
+        <h1 className="text-3xl font-extrabold sm:text-4xl">Turn form answers into a file</h1>
         <p className="mt-2 max-w-2xl text-lg">Give it your shifts and the answers you downloaded from the form. It works out who wants which shift.</p>
-      </div>
-      <div className="grid gap-4 md:grid-cols-2">
-        <PickFile title="Your shifts" hint="The Shifts sheet from the template, as Excel or CSV" file={shifts}
-          onPick={f => { setShifts(f); setMatches({}); }} />
-        <PickFile title="The form’s answers" hint="One row per person, as Excel or CSV" file={answers}
-          onPick={f => { setAnswers(f); setNameColumn(undefined); setChoiceColumns(undefined); setMatches({}); }} />
+        <div className="mt-8 grid gap-6 md:grid-cols-2">
+          <PickFile title="Your shifts" hint="The Shifts sheet from the template, as Excel or CSV" file={shifts}
+            onPick={f => { setShifts(f); setMatches({}); }} />
+          <PickFile title="The form’s answers" hint="One row per person, as Excel or CSV" file={answers}
+            onPick={f => { setAnswers(f); setNameColumn(undefined); setChoiceColumns(undefined); setMatches({}); }} />
+        </div>
       </div>
 
       {errors.length > 0 && (
@@ -173,7 +173,7 @@ export function ConvertSignups() {
       {!answers && offered && offered.options.length > 0 && <FormOptions key={shifts?.name} options={offered.options} />}
       {!ready && (
         <section aria-labelledby="format">
-          <h2 id="format" className="mb-3 text-xl font-bold">What the answers should look like</h2>
+          <h2 id="format" className="mb-4 text-2xl font-bold sm:text-3xl">What the answers should look like</h2>
           <div className="text-soft"><AnswerFormat /></div>
         </section>
       )}
@@ -182,9 +182,9 @@ export function ConvertSignups() {
         <>
           {missing.length > 0 && (
             <section aria-labelledby="missing">
-              <h2 id="missing" className="text-xl font-bold">Match these to a shift</h2>
+              <h2 id="missing" className="text-2xl font-bold sm:text-3xl">Match these to a shift</h2>
               <p className="mt-1 text-soft">These do not name exactly one shift, and are ignored unless you match them.</p>
-              <ul className="mt-3 border-t border-line">
+              <ul className="mt-4 border-t border-line">
                 {missing.map(([key, { label, people }], i) => (
                   <li key={key} className="grid items-center gap-x-6 gap-y-2 border-b border-line py-3 sm:grid-cols-2">
                     <label htmlFor={`match-${i}`}>

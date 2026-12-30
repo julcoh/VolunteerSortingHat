@@ -13,8 +13,10 @@ function limits(person: Volunteer): string {
   ].filter(Boolean).join('; ');
 }
 
-const cell = 'px-2 py-2 first:pl-0 last:pr-0';
+const cell = 'px-2 py-2 first:pl-0 last:pr-0 sm:px-3';
 const head = `${cell} text-left font-semibold text-soft`;
+/** Only as wide as its box, so the last one ends on the page's right edge. */
+const narrow = 'sm:w-px sm:whitespace-nowrap';
 
 function ShiftTable({ filter }: { filter: string }) {
   const shifts = useAppStore(s => s.shifts);
@@ -31,8 +33,8 @@ function ShiftTable({ filter }: { filter: string }) {
           <th scope="col" className={head}>Shift</th>
           <th scope="col" className={`${head} hidden md:table-cell`}>When</th>
           <th scope="col" className={`${head} hidden text-right sm:table-cell`}>Ranked by</th>
-          <th scope="col" className={head}>People</th>
-          <th scope="col" className={head}>Hours</th>
+          <th scope="col" className={`${head} ${narrow}`}>People</th>
+          <th scope="col" className={`${head} ${narrow}`}>Hours</th>
         </tr>
       </thead>
       <tbody>
@@ -67,7 +69,7 @@ function PeopleTable({ filter }: { filter: string }) {
           <th scope="col" className={head}>Name</th>
           <th scope="col" className={`${head} text-right`}>Ranked</th>
           <th scope="col" className={`${head} hidden sm:table-cell`}>Limits and skills</th>
-          <th scope="col" className={head}>Hours already worked</th>
+          <th scope="col" className={`${head} ${narrow}`}>Hours already worked</th>
         </tr>
       </thead>
       <tbody>
@@ -95,8 +97,8 @@ export function DataTables() {
   const filter = search.trim().toLowerCase();
   return (
     <section aria-labelledby="data">
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-        <h2 id="data" className="text-2xl font-bold">From your file</h2>
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <h2 id="data" className="text-2xl font-bold sm:text-3xl">From your file</h2>
         <input type="search" value={search} onChange={e => setSearch(e.target.value)} placeholder="Find" aria-label="Find in this list" className="input w-full sm:w-56" />
       </div>
       <Tabs

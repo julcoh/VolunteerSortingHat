@@ -32,7 +32,7 @@ export function PeopleView({ schedule, onSelect }: { schedule: Schedule; onSelec
         </select>
       </div>
       {people.length === 0 && <p className="mt-6 text-soft">Nobody matches “{search}”.</p>}
-      <ul className="mt-5 border-t border-line">
+      <ul className="mt-6 border-t border-line">
         {people.map(person => (
           <li key={person.name} className="grid grid-cols-[1fr_auto] items-start gap-x-6 gap-y-2 border-b border-line py-3 md:grid-cols-[17rem_1fr_auto]">
             <div>

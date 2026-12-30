@@ -1,11 +1,10 @@
-import { ArrowLeft } from 'lucide-react';
 import { useEffect, useRef, type ReactNode } from 'react';
 import { getSatisfactionWeight } from '../lib/dataModel';
 import { ordinal } from '../lib/placement';
 import { useAppStore, type HelpSection } from '../store/appStore';
 import type { AppStep } from '../types';
 import { AnswerFormat } from './AnswerFormat';
-import { Button, Disclosure } from './ui';
+import { BackLink, Disclosure } from './ui';
 
 const SHIFT_COLUMNS: [name: string, meaning: string, example: string][] = [
   ['ShiftID', 'A different one for each shift', '12'],
@@ -242,10 +241,10 @@ export function Help({ section }: { section: HelpSection }) {
   }, [section]);
 
   return (
-    <div className="mx-auto max-w-6xl px-4 pt-6 sm:px-6">
-      <Button look="quiet" icon={ArrowLeft} onClick={closeHelp} className="-ml-4">{BACK_TO[step]}</Button>
-      <h1 ref={title} tabIndex={-1} className="mt-4 text-4xl font-extrabold outline-none sm:text-5xl">How it works</h1>
-      <p className="mt-3 max-w-2xl text-lg">You bring the shifts and everyone’s wish lists. The hat tries to find the schedule that is fairest to everybody, not just to whoever signed up first.</p>
+    <div className="page pt-8">
+      <BackLink onClick={closeHelp}>{BACK_TO[step]}</BackLink>
+      <h1 ref={title} tabIndex={-1} className="text-3xl font-extrabold sm:text-4xl outline-none">How it works</h1>
+      <p className="mt-2 max-w-2xl text-lg">You bring the shifts and everyone’s wish lists. The hat tries to find the schedule that is fairest to everybody, not just to whoever signed up first.</p>
 
       <div className="mt-8 gap-12 lg:grid lg:grid-cols-[14rem_minmax(0,48rem)]">
         <nav aria-label="On this page">
@@ -264,7 +263,7 @@ export function Help({ section }: { section: HelpSection }) {
           </ul>
         </nav>
 
-        <div className="mt-10 space-y-14 lg:mt-0">
+        <div className="mt-section space-y-section lg:mt-0">
           <Section part="journey">
             <ol className="list-decimal space-y-3 pl-5">
               <Point title="It is read and checked.">You are told about anything that would spoil the schedule, like a name that appears twice, a time that makes no sense, or a shift too few people can work.</Point>

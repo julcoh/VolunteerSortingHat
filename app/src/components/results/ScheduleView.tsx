@@ -19,9 +19,9 @@ export function ScheduleView({ schedule, onSelect }: { schedule: Schedule; onSel
       <input type="search" value={search} onChange={e => setSearch(e.target.value)} placeholder="Find a person or shift" aria-label="Find a person or shift" className="input w-full sm:w-72" />
       {days.length === 0 && <p className="mt-6 text-soft">Nothing matches “{search}”.</p>}
       {days.map(day => (
-        <section key={day.key} aria-label={day.label} className="mt-7">
+        <section key={day.key} aria-label={day.label} className="mt-8">
           <h2 className="text-xl font-bold">{day.label}</h2>
-          <ul className="mt-2 border-t border-line">
+          <ul className="mt-4 border-t border-line">
             {day.shifts.map(shift => {
               const names = onShift.get(shift.id) ?? [];
               const open = shift.capacity - names.length;

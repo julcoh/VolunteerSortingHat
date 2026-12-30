@@ -17,7 +17,7 @@ export interface Env {
 const LONGEST_REQUEST = 20_000;
 const PATIENCE = 10_000;
 
-const answer = (status: number, body: { ok: true } | { problem: FeedbackProblem }) =>
+const answer = (status: number, body: { ok: true } | { problem: FeedbackProblem; missing?: string[] }) =>
   Response.json(body, { status, headers: { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' } });
 
 /** The request as feedback, or null if it is not something the form could have sent. */
@@ -78,7 +78,8 @@ export async function onRequestPost({ request, env }: { request: Request; env: E
   if (!FEEDBACK_TO || !FEEDBACK_FROM || !EMAIL_API_TOKEN || !TURNSTILE_SECRET || !CLOUDFLARE_ACCOUNT_ID) {
     const missing = ['FEEDBACK_TO', 'FEEDBACK_FROM', 'EMAIL_API_TOKEN', 'TURNSTILE_SECRET', 'CLOUDFLARE_ACCOUNT_ID'].filter(name => !env[name as keyof Env]);
     console.error('Not set in Cloudflare:', missing.join(', '));
-    return answer(503, { problem: 'unavailable' });
+    // Names only. They are public in this file already, and it saves the owner a hunt.
+    return answer(503, { problem: 'unavailable', missing });
   }
   try {
     if (!await isPerson(feedback.token, TURNSTILE_SECRET, request.headers.get('CF-Connecting-IP'))) return answer(403, { problem: 'robot' });

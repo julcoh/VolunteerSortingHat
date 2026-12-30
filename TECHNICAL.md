@@ -258,5 +258,5 @@ These are set in the Pages project, for both Production and Preview:
 `FEEDBACK_TO`, `FEEDBACK_FROM` (on the domain set up for sending),
 `EMAIL_API_TOKEN` (permission: Email Sending, Edit), `TURNSTILE_SECRET` and
 `CLOUDFLARE_ACCOUNT_ID`. If one is missing, the form says the message could not
-be sent and the function's log names it. Someone running their own copy also
+be sent, and the function's reply and log name it. Someone running their own copy also
 has to change `SITE_KEY` in `BotCheck.tsx`.

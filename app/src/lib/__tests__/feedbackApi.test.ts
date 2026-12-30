@@ -84,9 +84,13 @@ describe('sending feedback', () => {
       expect(response.status).toBe(502);
       expect(await response.text()).toBe('{"problem":"unavailable"}');
     }
-    const unset = await post(good, { env: { ...env, FEEDBACK_TO: undefined } });
-    expect(unset.status).toBe(503);
-    expect(await unset.text()).toBe('{"problem":"unavailable"}');
+  });
+
+  it('names a setting that is missing, and shows no values', async () => {
+    const response = await post(good, { env: { ...env, FEEDBACK_TO: undefined, EMAIL_API_TOKEN: '' } });
+    expect(response.status).toBe(503);
+    expect(await response.text()).toBe('{"problem":"unavailable","missing":["FEEDBACK_TO","EMAIL_API_TOKEN"]}');
+    expect(calls).toEqual([]);
   });
 });
 

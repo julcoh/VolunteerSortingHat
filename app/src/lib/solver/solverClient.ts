@@ -1,4 +1,4 @@
-import type { Shift, Volunteer, Settings, SolverResult } from '../../types';
+import type { Assignment, Shift, Volunteer, Settings, SolverResult } from '../../types';
 import type { ProgressInfo } from './shiftSolver';
 import type { SolveRequest, SolveResponse } from './shiftSolver.worker';
 
@@ -6,6 +6,7 @@ export interface RunSolverInput {
   shifts: Shift[];
   volunteers: Volunteer[];
   settings: Settings;
+  locked?: Assignment[];
   onProgress?: (info: ProgressInfo) => void;
   /** Call to stop the solve early; the promise rejects with SolveCancelled. */
   onCancelHandle?: (cancel: () => void) => void;
@@ -31,7 +32,7 @@ export class SolveCancelled extends Error {
  * starts with a clean WASM heap.
  */
 export function runSolver(input: RunSolverInput): Promise<SolverResult> {
-  const { shifts, volunteers, settings, onProgress, onCancelHandle } = input;
+  const { shifts, volunteers, settings, locked = [], onProgress, onCancelHandle } = input;
 
   return new Promise<SolverResult>((resolve, reject) => {
     let worker: Worker;
@@ -77,7 +78,7 @@ export function runSolver(input: RunSolverInput): Promise<SolverResult> {
       finish(() => reject(new Error(event.message || 'The optimizer stopped unexpectedly.')));
     };
 
-    const request: SolveRequest = { shifts, volunteers, settings };
+    const request: SolveRequest = { shifts, volunteers, settings, locked };
     worker.postMessage(request);
   });
 }

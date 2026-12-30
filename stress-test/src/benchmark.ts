@@ -41,12 +41,11 @@ interface BenchmarkRow {
   maxOver: number;
   maxShifts: number;
   status: string;
-  phase: number;
   message: string;
   solveMs: number;
-  relaxation?: string;
-  fairnessAchieved?: number;
-  fairnessUsed?: number;
+  /** The average score the solver says nobody falls below. */
+  fairness?: number;
+  timeLimited?: boolean;
   autoAdjust?: string;
 
   // Fairness measures
@@ -197,12 +196,10 @@ async function runFile(file: string): Promise<BenchmarkRow> {
     maxOver: settings.maxOver,
     maxShifts: settings.maxShifts,
     status: result.status,
-    phase: result.phase,
     message: result.message ?? '',
     solveMs,
-    relaxation: result.relaxation?.level,
-    fairnessAchieved: result.fairness?.achievedFloor ?? result.minAverageSatisfaction,
-    fairnessUsed: result.fairness?.usedFloor,
+    fairness: result.minAverageSatisfaction,
+    timeLimited: result.timeLimited,
     autoAdjust: result.autoAdjustments
       ? [
           result.autoAdjustments.maxOverIncrease !== undefined
@@ -210,6 +207,12 @@ async function runFile(file: string): Promise<BenchmarkRow> {
             : null,
           result.autoAdjustments.guaranteeLoweredTo !== undefined
             ? `guar->${result.autoAdjustments.guaranteeLoweredTo}`
+            : null,
+          result.autoAdjustments.minHoursFactor !== undefined
+            ? `min x${result.autoAdjustments.minHoursFactor}`
+            : null,
+          result.autoAdjustments.maxShiftsRaisedTo !== undefined
+            ? `shifts->${result.autoAdjustments.maxShiftsRaisedTo}`
             : null
         ].filter(Boolean).join(' ')
       : undefined
@@ -251,18 +254,14 @@ function toMarkdown(rows: BenchmarkRow[], tag: string): string {
   }
   lines.push('');
 
-  lines.push('| File | Campers | Guar. | Status | Ph | Filled % | Worst avg sat | Median avg sat | No top-5 % | Got #1 % | Commitment spread | Assigned spread | Fairness kept | Adjusted | Time (ms) |');
-  lines.push('|------|---------|-------|--------|----|----------|---------------|----------------|------------|----------|-------------------|-----------------|---------------|----------|-----------|');
+  lines.push('| File | Campers | Guar. | Status | Filled % | Worst avg sat | Median avg sat | No top-5 % | Got #1 % | Commitment spread | Assigned spread | Fairness floor | Adjusted | Time (ms) |');
+  lines.push('|------|---------|-------|--------|----------|---------------|----------------|------------|----------|-------------------|-----------------|---------------|----------|-----------|');
   for (const r of rows) {
-    const status = r.relaxation ? `${r.status} (${r.relaxation})` : r.status;
+    const status = r.timeLimited ? `${r.status} (time limit)` : r.status;
     const cell = (v: number | undefined) => (v === undefined ? '-' : String(v));
-    const fairness = r.fairnessAchieved === undefined
-      ? '-'
-      : r.fairnessUsed === undefined
-        ? `${r.fairnessAchieved.toFixed(2)} (phase 1)`
-        : `${r.fairnessUsed.toFixed(2)} of ${r.fairnessAchieved.toFixed(2)}`;
+    const fairness = r.fairness === undefined ? '-' : r.fairness.toFixed(2);
     lines.push(
-      `| ${r.file.replace('camp_', '').replace('.xlsx', '')} | ${r.campers} | top ${r.guaranteeLevel} | ${status} | ${r.phase} | ` +
+      `| ${r.file.replace('camp_', '').replace('.xlsx', '')} | ${r.campers} | top ${r.guaranteeLevel} | ${status} | ` +
       `${cell(r.slotsFilledPct)} | ${cell(r.worstAvgSatisfaction)} | ${cell(r.medianAvgSatisfaction)} | ` +
       `${cell(r.pctWithNoTopFive)} | ${cell(r.pctGotTopOne)} | ${cell(r.commitmentSpread)} | ${cell(r.assignedHoursSpread)} | ${fairness} | ` +
       `${r.autoAdjust ?? 'no'} | ${r.solveMs} |`
@@ -309,7 +308,7 @@ async function main() {
       console.log(`ERROR ${error instanceof Error ? error.message : String(error)}`);
       rows.push({
         file, campers: 0, shifts: 0, slots: 0, guaranteeLevel: 0, minPoints: 0, maxOver: 0,
-        maxShifts: 0, status: 'exception', phase: 0,
+        maxShifts: 0, status: 'exception',
         message: error instanceof Error ? error.message : String(error), solveMs: 0
       });
     }

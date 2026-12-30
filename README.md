@@ -1,77 +1,70 @@
 # Shift Sorting Hat
 
-A fair shift scheduling optimizer for volunteer-run events. Upload your shifts and volunteer preferences, and the tool assigns everyone fairly while filling all slots.
+Fair shift schedules for volunteer events. Give it your shifts and everyone's
+ranked preferences; it fills every slot and shares the good shifts around.
 
-## What It Does
+It runs entirely in your browser. There is no server, no account and no
+tracking, and your file never leaves your computer.
 
-Given:
-- A list of shifts (dates, times, capacity, workload hours)
-- Volunteer preferences (each person ranks their top 5 preferred shifts)
-- Fairness constraints (min/max hours per person)
+## What you get
 
-It produces:
-- Optimal assignments that maximize overall satisfaction
-- Guaranteed preference fulfillment (everyone gets at least one of their top choices)
-- Fair workload distribution (everyone works similar amounts)
-- No scheduling conflicts or unwanted back-to-back shifts
+- Every slot filled, within your limits on hours and shifts per person
+- The best possible deal for the least lucky person, then as many top choices as possible
+- Nobody double-booked, or put on a shift they cannot work
+- Back-to-back shifts avoided, or forbidden if you prefer
+- A schedule you can edit by hand, with swap suggestions, pins and undo
+- Downloads: Excel, daily sign-in sheets, personal schedules and calendar files
 
-## How It Works
+If your limits make it impossible to fill everything, they are loosened as
+little as possible, and the schedule says exactly how.
 
-The tool uses a two-phase MILP (Mixed Integer Linear Programming) optimization:
+## Input
 
-1. **Phase 1 (Egalitarian)**: Maximizes the *minimum* satisfaction across all volunteers using binary search. This ensures the least-happy person is as happy as possible.
+An Excel file with two sheets. The app has a template, and can also build the
+file from the answers to a sign-up form.
 
-2. **Phase 2 (Hard Fill)**: If Phase 1 leaves some shifts understaffed, this phase fills the remaining slots while holding on to as much of Phase 1's fairness as it can. If some has to be given up, the results say so.
+**Shifts**, one row each:
 
-If every shift still cannot be staffed within your settings, the tool widens the
-workload range - and if necessary the preference guarantee - rather than giving
-you nothing, and tells you exactly what it changed.
+| Column | Meaning |
+|---|---|
+| `ShiftID` | A different one for each shift |
+| `Date` | The day it starts. Real dates, or names such as "Friday" |
+| `Role` | What the job is |
+| `StartTime`, `EndTime` | An end earlier than the start means the next day |
+| `Capacity` | People needed |
+| `Hours` | What it counts for, which need not match the clock |
+| `Block` | Optional. A shared name for shifts that belong together. Everyone takes at least one of them, unless you set a limit |
+| `MaxPerPerson` | Optional. Goes with `Block`. The most shifts one person can get from that group |
+| `Requires` | Optional. Skills someone must have to work it, separated by commas |
 
-The solver runs entirely in your browser using [HiGHS](https://highs.dev/) compiled to WebAssembly. The solver binary ships with the app rather than being fetched from a CDN, so there is no server, no third-party request, and your data never leaves the page. Solving happens in a Web Worker, so the interface stays responsive while it runs.
+**Prefs**, one row per person:
 
-## Running Locally
+| Column | Meaning |
+|---|---|
+| `Volunteer` | A different name for each person |
+| One per shift, headed with its `ShiftID` | 1 is their favorite. X means they cannot work it. Blank is no preference |
+| `PreAssignedHours` | Optional. Hours they already have from elsewhere |
+| `Arrives`, `Leaves` | Optional. The first and last day they can work |
+| `Skills` | Optional. Matched with `Requires` |
+
+## Running it yourself
+
+You need [Node.js](https://nodejs.org) 22 or later.
 
 ```bash
 git clone https://github.com/julcoh/VolunteerSortingHat.git
+cd VolunteerSortingHat/app
+npm install
+npm run dev
 ```
 
-```bash
-cd VolunteerSortingHat/app && npm install && npm run dev
-```
+`npm run build` writes a static site to `app/dist` that any web host can serve.
+On Cloudflare Pages or Netlify, `_headers` also applies a strict security policy.
 
-Open http://localhost:5173 in your browser.
+## Contributing
 
-## Development
-
-```bash
-npm run check --prefix app
-```
-
-Runs the type checker, linter and test suite. The tests exercise the real HiGHS
-build, so they cover the solver that actually ships.
-
-## Input Format
-
-Upload an Excel file (.xlsx) with two sheets:
-
-**Shifts sheet:**
-| ShiftID | Date | Role | StartTime | EndTime | Capacity | Hours |
-|---------|------|------|-----------|---------|----------|--------|
-| 1 | 2025-08-25 | Gate | 10:00 AM | 2:00 PM | 2 | 2 |
-
-**Prefs sheet:**
-| Volunteer | PreAssignedHours | 1 | 2 | 3 | ... |
-|-----------|-------------------|---|---|---|-----|
-| Alice | 0 | 1 | 3 | 2 | ... |
-
-Column headers after `PreAssignedHours` are ShiftIDs. Values are preference ranks (1 = first choice, 5 = fifth choice). Empty cells mean no preference.
-
-## Key Settings
-
-- **Min/Max Hours**: Workload bounds per volunteer (auto-detected from your data)
-- **Preference Guarantee**: Everyone gets at least one shift from their top N choices
-- **Back-to-Back Shifts**: Minimize or forbid consecutive shifts
-- **Allow Relaxation**: If disabled, solver fails rather than assign unfair workloads
+`npm run check` in `app/` runs the type checker, linter and tests, using the
+same optimizer that ships. [TECHNICAL.md](TECHNICAL.md) explains how it works.
 
 ## License
 

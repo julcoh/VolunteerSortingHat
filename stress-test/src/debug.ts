@@ -52,13 +52,12 @@ async function debug() {
 
     console.log('\n=== Result ===');
     console.log(`Status: ${result.status}`);
-    console.log(`Phase: ${result.phase}`);
     console.log(`Message: ${result.message}`);
     console.log(`Solve time: ${Date.now() - startTime}ms`);
     console.log(`Assignments: ${result.assignments.length}`);
 
-    if (result.relaxation) {
-      console.log(`Used relaxed constraints: ${result.relaxation.level}`);
+    if (result.autoAdjustments) {
+      console.log(`Loosened rules: ${JSON.stringify(result.autoAdjustments)}`);
     }
   } catch (error) {
     console.error('\n=== ERROR ===');

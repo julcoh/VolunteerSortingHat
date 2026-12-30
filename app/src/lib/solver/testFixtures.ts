@@ -14,6 +14,7 @@ export function makeShift(
   return {
     id,
     date,
+    hasRealDate: true,
     role: options.role ?? `Role ${id}`,
     startTime: new Date(`${date}T${String(startHour).padStart(2, '0')}:00:00`),
     endTime: new Date(`${date}T${String(endHour).padStart(2, '0')}:00:00`),
@@ -41,9 +42,9 @@ export function makeSettings(overrides: Partial<Settings> = {}): Settings {
     maxOver: 2,
     maxShifts: 4,
     forbidBackToBack: false,
+    evenShifts: true,
     backToBackGap: 2,
     guaranteeLevel: 3,
-    allowRelaxation: false,
     detectedGuarantee: 3,
     detectedMinPoints: { min: 0, max: 10, recommended: 2 },
     detectedMaxOver: { min: 0, max: 5, recommended: 2 },

@@ -1,8 +1,94 @@
 @import "tailwindcss";
+@import "@fontsource-variable/bricolage-grotesque";
+@import "@fontsource-variable/figtree";
 
-@custom-variant dark (&:where(.dark, .dark *));
+/*
+ * Every colour has one name and two values, light then dark. Components use
+ * the names only, so there is no separate dark styling to keep in step.
+ */
+@theme static {
+  --font-sans: "Figtree Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Bricolage Grotesque Variable", "Figtree Variable", ui-sans-serif, sans-serif;
 
-body {
-  margin: 0;
-  min-height: 100vh;
+  --color-paper: light-dark(#ffffff, #17162b);
+  --color-surface: light-dark(#f4f4fa, #211f3b);
+  --color-line: light-dark(#d9dae8, #3d3a60);
+  --color-edge: light-dark(#7f82a3, #8380ab);
+  --color-ink: light-dark(#23264d, #f3f1fa);
+  --color-soft: light-dark(#595c80, #b9b6d3);
+
+  --color-band: light-dark(#ffc83d, #2a2749);
+  --color-band-ink: light-dark(#23264d, #ffd566);
+
+  --color-action: light-dark(#23264d, #ffc83d);
+  --color-action-hover: light-dark(#373b70, #ffd97a);
+  --color-on-action: light-dark(#ffffff, #23264d);
+
+  --color-good: light-dark(#0a7065, #74dacb);
+  --color-good-soft: light-dark(#dcf3ef, #14393f);
+  --color-warn: light-dark(#7a4b00, #ffd566);
+  --color-warn-soft: light-dark(#fff0c7, #3f3423);
+  --color-bad: light-dark(#b72c1a, #ffa392);
+  --color-bad-soft: light-dark(#fde8e4, #48232e);
+  --color-bar: light-dark(#12897b, #45b8a8);
+
+  /* The hat lightens at night, or it would vanish into the header. */
+  --color-hat: light-dark(#23264d, #6c72c4);
+  --color-hat-shine: light-dark(#565b9a, #a9aef0);
+  --color-marigold: #ffc83d;
+}
+
+:root { color-scheme: light dark; }
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark; }
+
+@layer base {
+  html { scroll-padding-top: 5rem; }
+  body {
+    min-height: 100dvh;
+    background: var(--color-paper);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    line-height: 1.5;
+  }
+  h1, h2, h3 { font-family: var(--font-display); text-wrap: balance; }
+  button, label, summary, select { cursor: pointer; }
+  button:disabled { cursor: not-allowed; }
+  :focus-visible {
+    outline: 3px solid var(--color-action);
+    outline-offset: 2px;
+    border-radius: 6px;
+  }
+  dialog::backdrop { background: rgb(20 18 42 / 0.55); }
+  body:has(dialog[open]) { overflow: hidden; }
+}
+
+@utility input {
+  min-height: 2.75rem;
+  border: 1px solid var(--color-edge);
+  border-radius: 0.5rem;
+  background: var(--color-paper);
+  color: var(--color-ink);
+  padding-inline: 0.75rem;
+  font-size: 1rem;
+}
+
+/* The tickets in the hat. Still by default; they move while there is work. */
+.ticket { transform-box: fill-box; transform-origin: 50% 100%; transition: transform 250ms ease-out; }
+.hat-eager .ticket { transform: translateY(-7px) rotate(var(--lean, 0deg)); }
+@media (prefers-reduced-motion: no-preference) {
+  .hat-busy .ticket { animation: shuffle 1.5s cubic-bezier(0.45, 0, 0.55, 1) infinite; animation-delay: var(--wait, 0s); }
+  .hat-busy .hat-body { transform-box: fill-box; transform-origin: 50% 100%; animation: sway 1.5s ease-in-out infinite; }
+}
+@keyframes shuffle {
+  0%, 100% { transform: translateY(0); }
+  35% { transform: translateY(-24px) rotate(var(--lean, 0deg)); }
+  70% { transform: translateY(20px); }
+}
+@keyframes sway {
+  0%, 100% { transform: rotate(-1.5deg); }
+  50% { transform: rotate(1.5deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
 }

@@ -80,7 +80,6 @@ async function main() {
   await trial(file, 'maxOver +1', s => ({ ...s, maxOver: s.maxOver + 1 }));
   await trial(file, 'maxOver +2', s => ({ ...s, maxOver: s.maxOver + 2 }));
   await trial(file, 'maxShifts +3', s => ({ ...s, maxShifts: s.maxShifts + 3 }));
-  await trial(file, 'allowRelaxation on', s => ({ ...s, allowRelaxation: true }));
   await trial(file, 'maxOver +2 & guarantee off', s => ({ ...s, maxOver: s.maxOver + 2, guaranteeLevel: 0 }));
 }
 

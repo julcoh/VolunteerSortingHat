@@ -1,358 +1,280 @@
 import { create } from 'zustand';
-import type {
-  Shift,
-  Volunteer,
-  Settings,
-  SolverResult,
-  AppStep,
-  Assignment,
-  ShiftAssignment,
-  VolunteerRoster,
-  AuditData
-} from '../types';
+import { createJSONStorage, persist } from 'zustand/middleware';
+import type { AppStep, Assignment, ParsedData, Settings, Shift, SolverResult, Volunteer } from '../types';
+import { defaultSettings } from '../lib/defaultSettings';
+import { checkValue } from '../lib/eventFile';
+import { newRunId } from '../lib/runId';
 import { sameAssignments } from '../lib/scheduleValidation';
 import { detectOptimalSettings } from '../lib/solver/feasibilityChecker';
+import type { ProgressInfo } from '../lib/solver/shiftSolver';
+import { browserStorage, replacer, reviver } from './persistence';
+
+/** Where on the help page to start. */
+export type HelpSection = 'top' | 'file';
 
 interface AppState {
-  // Dark mode
-  darkMode: boolean;
+  /** Null follows the device's own light or dark setting. */
+  darkMode: boolean | null;
   setDarkMode: (dark: boolean) => void;
-  toggleDarkMode: () => void;
 
-  // Current step in the workflow
   step: AppStep;
   setStep: (step: AppStep) => void;
 
-  // Parsed input data
+  /** The help page sits on top of whatever is open, so nothing underneath is lost. */
+  help: HelpSection | null;
+  openHelp: (section?: HelpSection) => void;
+  closeHelp: () => void;
+
   shifts: Shift[];
   volunteers: Volunteer[];
   settings: Settings;
   parseErrors: string[];
   parseWarnings: string[];
 
-  // Set parsed data
-  setData: (data: {
-    shifts: Shift[];
-    volunteers: Volunteer[];
-    settings: Settings;
-    errors: string[];
-    warnings: string[];
-  }) => void;
-
-  // Update settings (for user adjustments on Review page)
+  setData: (data: ParsedData) => void;
   updateSettings: (updates: Partial<Settings>) => void;
-
-  // Update individual volunteers (for editable table)
+  /** Put every detected setting back to its recommended value. */
+  restoreRecommended: () => void;
   updateVolunteer: (name: string, updates: Partial<Pick<Volunteer, 'preAssignedPoints'>>) => void;
-
-  // Update individual shifts (for editable table)
   updateShift: (id: string, updates: Partial<Pick<Shift, 'capacity' | 'points'>>) => void;
-
-  // Clear data
   clearData: () => void;
 
-  // Solver state
-  solverStatus: 'idle' | 'running' | 'complete' | 'error';
-  solverProgress: (string | { message: string; phase?: number; phaseLabel?: string; progress?: number })[];
+  solverStatus: 'idle' | 'running' | 'complete';
+  progress: ProgressInfo | null;
   solverResult: SolverResult | null;
-
-  setSolverStatus: (status: 'idle' | 'running' | 'complete' | 'error') => void;
-  addSolverProgress: (message: string | { message: string; phase?: number; phaseLabel?: string; progress?: number }) => void;
-  clearSolverProgress: () => void;
+  /** The data or settings changed after this schedule was made. */
+  resultStale: boolean;
+  startSolve: () => void;
+  setProgress: (progress: ProgressInfo) => void;
   setSolverResult: (result: SolverResult | null) => void;
+  /** Return to Review with whatever schedule existed before, after a stop. */
+  abandonSolve: () => void;
 
   /**
-   * Hand edits made on the results page. Null means "untouched - use exactly
-   * what the optimizer returned". Once set, this is the schedule everything
-   * downstream reads: the tables, the metrics and every export.
+   * Hand edits made on the results page. Null means "untouched". Once set, this
+   * is the schedule everything reads: tables, figures and every export.
    */
   manualAssignments: Assignment[] | null;
-  /** The schedule as displayed - hand edits if any, otherwise the solver's. */
+  /** Assignments pinned in place for the next run. */
+  locked: Assignment[];
   getAssignments: () => Assignment[];
   moveAssignment: (volunteerName: string, fromShiftId: string, toShiftId: string) => void;
   removeAssignment: (volunteerName: string, shiftId: string) => void;
   addAssignment: (volunteerName: string, shiftId: string) => void;
+  swapAssignments: (a: Assignment, b: Assignment) => void;
   resetAssignments: () => void;
   hasManualEdits: () => boolean;
-
-  // Stops the running solve. Null when nothing is running.
-  cancelSolve: (() => void) | null;
-  setCancelSolve: (cancel: (() => void) | null) => void;
-
-  // Computed results
-  getShiftAssignments: () => ShiftAssignment[];
-  getVolunteerRosters: () => VolunteerRoster[];
-  getAuditData: () => AuditData[];
+  toggleLock: (volunteerName: string, shiftId: string) => void;
+  clearLocks: () => void;
 }
 
-const defaultSettings: Settings = {
-  minPoints: 6,
-  maxOver: 2,
-  maxShifts: 10,
-  forbidBackToBack: false,
-  backToBackGap: 2,
-  guaranteeLevel: 0,
-  allowRelaxation: false,
-  detectedGuarantee: 0,
-  detectedMinPoints: { min: 0, max: 10, recommended: 6 },
-  detectedMaxOver: { min: 0, max: 5, recommended: 2 },
-  detectedMaxShifts: { min: 1, max: 20, recommended: 10 },
-  blockRules: {},
-  seed: Math.floor(Math.random() * 1000000)
-};
+const same = (a: Assignment, b: Assignment) => a.volunteerName === b.volunteerName && a.shiftId === b.shiftId;
 
-// Initialize dark mode from localStorage (default: light mode)
-const getInitialDarkMode = (): boolean => {
-  if (typeof window !== 'undefined') {
-    const stored = localStorage.getItem('darkMode');
-    if (stored !== null) {
-      return stored === 'true';
+/** Settings worked out from the data, in the shape the store keeps them. */
+function detectedFields(volunteers: Volunteer[], shifts: Shift[]) {
+  const detected = detectOptimalSettings(volunteers, shifts);
+  return {
+    recommended: {
+      minPoints: detected.minPoints,
+      maxOver: detected.maxOver,
+      maxShifts: detected.maxShifts,
+      guaranteeLevel: detected.guaranteeLevel
+    },
+    ranges: {
+      detectedGuarantee: detected.guaranteeLevel,
+      detectedMinPoints: detected.minPointsRange,
+      detectedMaxOver: detected.maxOverRange,
+      detectedMaxShifts: detected.maxShiftsRange
     }
-  }
-  return false; // Default to light mode
-};
+  };
+}
 
-export const useAppStore = create<AppState>((set, get) => ({
-  darkMode: getInitialDarkMode(),
-  setDarkMode: (dark) => {
-    localStorage.setItem('darkMode', String(dark));
-    set({ darkMode: dark });
-  },
-  toggleDarkMode: () => {
-    const newValue = !get().darkMode;
-    localStorage.setItem('darkMode', String(newValue));
-    set({ darkMode: newValue });
-  },
+/**
+ * Re-work the recommendations after a shift changes. Settings the user has
+ * adjusted are left alone; the rest follow the data.
+ */
+function redetect(settings: Settings, volunteers: Volunteer[], shifts: Shift[]): Settings {
+  const { recommended, ranges } = detectedFields(volunteers, shifts);
+  const follow = (key: keyof typeof recommended, before: number) =>
+    settings[key] === before ? recommended[key] : settings[key];
+  return {
+    ...settings,
+    ...ranges,
+    minPoints: follow('minPoints', settings.detectedMinPoints.recommended),
+    maxOver: follow('maxOver', settings.detectedMaxOver.recommended),
+    maxShifts: follow('maxShifts', settings.detectedMaxShifts.recommended),
+    guaranteeLevel: follow('guaranteeLevel', settings.detectedGuarantee)
+  };
+}
 
-  step: 'upload',
-  setStep: (step) => set({ step }),
-
-  shifts: [],
-  volunteers: [],
-  settings: defaultSettings,
-  parseErrors: [],
-  parseWarnings: [],
-
-  setData: (data) => {
-    // Auto-detect optimal settings based on the data
-    let settings = { ...data.settings };
-
-    if (data.shifts.length > 0 && data.volunteers.length > 0) {
-      const detected = detectOptimalSettings(data.volunteers, data.shifts);
-
-      settings = {
-        ...settings,
-        // Apply detected values as defaults
-        minPoints: detected.minPoints,
-        maxOver: detected.maxOver,
-        maxShifts: detected.maxShifts,
-        guaranteeLevel: detected.guaranteeLevel,
-        // Store detected ranges for UI
-        detectedGuarantee: detected.guaranteeLevel,
-        detectedMinPoints: detected.minPointsRange,
-        detectedMaxOver: detected.maxOverRange,
-        detectedMaxShifts: detected.maxShiftsRange
-      };
-    }
-
-    set({
-      shifts: data.shifts,
-      volunteers: data.volunteers,
-      settings,
-      parseErrors: data.errors,
-      parseWarnings: data.warnings,
-      step: data.errors.length === 0 ? 'review' : 'upload'
-    });
-  },
-
-  updateSettings: (updates) => set((state) => ({
-    settings: { ...state.settings, ...updates }
-  })),
-
-  updateVolunteer: (name, updates) => set((state) => ({
-    volunteers: state.volunteers.map(v =>
-      v.name === name ? { ...v, ...updates } : v
-    )
-  })),
-
-  updateShift: (id, updates) => set((state) => ({
-    shifts: state.shifts.map(s =>
-      s.id === id ? { ...s, ...updates } : s
-    )
-  })),
-
-  clearData: () => set({
-    shifts: [],
-    volunteers: [],
-    settings: defaultSettings,
-    parseErrors: [],
-    parseWarnings: [],
-    solverResult: null,
-    manualAssignments: null,
-    solverStatus: 'idle',
-    solverProgress: [],
-    step: 'upload'
-  }),
-
-  solverStatus: 'idle',
-  solverProgress: [],
+const emptyWork = () => ({
+  shifts: [] as Shift[],
+  volunteers: [] as Volunteer[],
+  settings: defaultSettings(),
+  parseErrors: [] as string[],
+  parseWarnings: [] as string[],
+  solverStatus: 'idle' as const,
+  progress: null,
   solverResult: null,
-
-  cancelSolve: null,
-  setCancelSolve: (cancel) => set({ cancelSolve: cancel }),
-
-  setSolverStatus: (status) => set({ solverStatus: status }),
-  addSolverProgress: (message) => set((state) => ({
-    solverProgress: [...state.solverProgress, message]
-  })),
-  clearSolverProgress: () => set({ solverProgress: [] }),
-  setSolverResult: (result) => set({
-    solverResult: result,
-    // A fresh solve replaces any hand edits - they belonged to the old schedule.
-    manualAssignments: null,
-    solverStatus: result ? 'complete' : 'idle',
-    step: result && result.status !== 'error' && result.status !== 'infeasible' ? 'results' : get().step
-  }),
-
+  resultStale: false,
   manualAssignments: null,
+  locked: [] as Assignment[],
+  step: 'upload' as AppStep,
+  help: null as HelpSection | null
+});
 
-  getAssignments: () => {
-    const { manualAssignments, solverResult } = get();
-    return manualAssignments ?? solverResult?.assignments ?? [];
-  },
-
-  moveAssignment: (volunteerName, fromShiftId, toShiftId) => {
-    if (fromShiftId === toShiftId) return;
-    const current = get().getAssignments();
-    // Moving onto a shift they are already on is a removal, not a duplicate.
-    const alreadyThere = current.some(
-      a => a.volunteerName === volunteerName && a.shiftId === toShiftId
-    );
-    const next = current
-      .filter(a => !(a.volunteerName === volunteerName && a.shiftId === fromShiftId))
-      .concat(alreadyThere ? [] : [{ volunteerName, shiftId: toShiftId }]);
-    set({ manualAssignments: next });
-  },
-
-  removeAssignment: (volunteerName, shiftId) => set({
-    manualAssignments: get().getAssignments()
-      .filter(a => !(a.volunteerName === volunteerName && a.shiftId === shiftId))
-  }),
-
-  addAssignment: (volunteerName, shiftId) => {
-    const current = get().getAssignments();
-    if (current.some(a => a.volunteerName === volunteerName && a.shiftId === shiftId)) return;
-    set({ manualAssignments: [...current, { volunteerName, shiftId }] });
-  },
-
-  resetAssignments: () => set({ manualAssignments: null }),
-
-  hasManualEdits: () => {
-    const { manualAssignments, solverResult } = get();
-    if (!manualAssignments) return false;
-    return !sameAssignments(manualAssignments, solverResult?.assignments ?? []);
-  },
-
-  getShiftAssignments: () => {
-    const { shifts, solverResult } = get();
-    const assignments = get().getAssignments();
-    if (!solverResult) return [];
-
-    const assignmentMap = new Map<string, string[]>();
-    for (const a of assignments) {
-      const vols = assignmentMap.get(a.shiftId) || [];
-      vols.push(a.volunteerName);
-      assignmentMap.set(a.shiftId, vols);
-    }
-
-    return shifts.map(s => ({
-      shiftId: s.id,
-      role: s.role,
-      block: s.block,
-      capacity: s.capacity,
-      points: s.points,
-      volunteers: assignmentMap.get(s.id) || []
-    }));
-  },
-
-  getVolunteerRosters: () => {
-    const { shifts, volunteers, solverResult } = get();
-    const assignments = get().getAssignments();
-    if (!solverResult) return [];
-
-    const shiftById = new Map(shifts.map(s => [s.id, s]));
-    const rosterMap = new Map<string, string[]>();
-
-    for (const a of assignments) {
-      const shifts = rosterMap.get(a.volunteerName) || [];
-      shifts.push(a.shiftId);
-      rosterMap.set(a.volunteerName, shifts);
-    }
-
-    return volunteers.map(v => {
-      const assignedShifts = rosterMap.get(v.name) || [];
-      const totalPoints = assignedShifts.reduce((sum, sId) => {
-        const shift = shiftById.get(sId);
-        return sum + (shift?.points ?? 0);
-      }, 0);
-
-      const rankHits = [0, 0, 0, 0, 0];  // ranks 1-5
-      for (const sId of assignedShifts) {
-        const rank = v.preferences.get(sId);
-        if (rank && rank >= 1 && rank <= 5) {
-          rankHits[rank - 1]++;
-        }
-      }
+export const useAppStore = create<AppState>()(
+  persist(
+    (set, get) => {
+      /** Mark an existing schedule as out of date. */
+      const stale = (state: AppState) => ({ resultStale: state.solverResult !== null });
+      const edit = (next: Assignment[]) => set(state => ({
+        manualAssignments: next,
+        // A pin only means something while its assignment exists.
+        locked: state.locked.filter(l => next.some(a => same(a, l)))
+      }));
 
       return {
-        name: v.name,
-        shifts: assignedShifts,
-        totalPoints,
-        preAssignedPoints: v.preAssignedPoints,
-        totalCommitment: totalPoints + v.preAssignedPoints,
-        rankHits
+        darkMode: null,
+        setDarkMode: darkMode => set({ darkMode }),
+
+        ...emptyWork(),
+        setStep: step => set({ step, help: null }),
+        openHelp: (section = 'top') => set({ help: section }),
+        closeHelp: () => set({ help: null }),
+
+        setData: data => {
+          if (data.errors.length > 0) {
+            // Leave any work already open alone: a bad file should not cost a good one.
+            set({ parseErrors: data.errors, step: 'upload' });
+            return;
+          }
+          const { recommended, ranges } = detectedFields(data.volunteers, data.shifts);
+          const settings = { ...data.settings, ...recommended, ...ranges, ...data.saved?.settings };
+          const schedule = data.saved?.schedule;
+          set({
+            ...emptyWork(),
+            shifts: data.shifts,
+            volunteers: data.volunteers,
+            settings,
+            parseWarnings: data.warnings,
+            step: 'review',
+            // A saved event picks up where it was left, on its schedule.
+            ...(schedule ? {
+              step: 'results' as const,
+              solverStatus: 'complete' as const,
+              solverResult: schedule.result,
+              manualAssignments: schedule.manual,
+              locked: schedule.locked,
+              resultStale: schedule.stale || schedule.check !== checkValue(data.shifts, data.volunteers, settings)
+            } : {})
+          });
+        },
+
+        updateSettings: updates => set(state => ({ settings: { ...state.settings, ...updates }, ...stale(state) })),
+
+        restoreRecommended: () => set(state => {
+          const { recommended, ranges } = detectedFields(state.volunteers, state.shifts);
+          return { settings: { ...state.settings, ...recommended, ...ranges }, ...stale(state) };
+        }),
+
+        updateVolunteer: (name, updates) => set(state => ({
+          volunteers: state.volunteers.map(v => (v.name === name ? { ...v, ...updates } : v)),
+          ...stale(state)
+        })),
+
+        updateShift: (id, updates) => set(state => {
+          const shifts = state.shifts.map(s => (s.id === id ? { ...s, ...updates } : s));
+          return { shifts, settings: redetect(state.settings, state.volunteers, shifts), ...stale(state) };
+        }),
+
+        clearData: () => set(emptyWork()),
+
+        startSolve: () => set({ step: 'solving', solverStatus: 'running', progress: null }),
+        setProgress: progress => set({ progress }),
+
+        setSolverResult: result => set(state => {
+          const usable = result !== null && (result.status === 'optimal' || result.status === 'feasible');
+          return {
+            solverResult: usable ? { ...result, runId: newRunId() } : result,
+            solverStatus: result ? 'complete' : 'idle',
+            resultStale: false,
+            // Hand edits belonged to the old schedule. Pins carry over: they
+            // are what the new one was built around.
+            manualAssignments: null,
+            // A run that found nothing returns to Review, which says why.
+            step: usable ? 'results' : state.step === 'solving' ? 'review' : state.step
+          };
+        }),
+
+        abandonSolve: () => set({ step: 'review', solverStatus: 'idle', progress: null }),
+
+        getAssignments: () => get().manualAssignments ?? get().solverResult?.assignments ?? [],
+
+        moveAssignment: (volunteerName, fromShiftId, toShiftId) => {
+          if (fromShiftId === toShiftId) return;
+          const from = { volunteerName, shiftId: fromShiftId };
+          const to = { volunteerName, shiftId: toShiftId };
+          const current = get().getAssignments();
+          // Moving onto a shift they are already on is a removal, not a duplicate.
+          const alreadyThere = current.some(a => same(a, to));
+          edit([...current.filter(a => !same(a, from)), ...(alreadyThere ? [] : [to])]);
+        },
+
+        removeAssignment: (volunteerName, shiftId) =>
+          edit(get().getAssignments().filter(a => !same(a, { volunteerName, shiftId }))),
+
+        addAssignment: (volunteerName, shiftId) => {
+          const current = get().getAssignments();
+          if (current.some(a => same(a, { volunteerName, shiftId }))) return;
+          edit([...current, { volunteerName, shiftId }]);
+        },
+
+        swapAssignments: (a, b) => edit(get().getAssignments().map(x =>
+          same(x, a) ? { ...x, volunteerName: b.volunteerName }
+            : same(x, b) ? { ...x, volunteerName: a.volunteerName }
+              : x
+        )),
+
+        resetAssignments: () => edit(get().solverResult?.assignments ?? []),
+
+        hasManualEdits: () => {
+          const { manualAssignments, solverResult } = get();
+          return manualAssignments !== null && !sameAssignments(manualAssignments, solverResult?.assignments ?? []);
+        },
+
+        toggleLock: (volunteerName, shiftId) => set(state => {
+          const target = { volunteerName, shiftId };
+          const pinned = state.locked.some(l => same(l, target));
+          return { locked: pinned ? state.locked.filter(l => !same(l, target)) : [...state.locked, target] };
+        }),
+        clearLocks: () => set({ locked: [] })
       };
-    });
-  },
-
-  getAuditData: () => {
-    const { shifts, volunteers, solverResult } = get();
-    const assignments = get().getAssignments();
-    if (!solverResult) return [];
-
-    const shiftById = new Map(shifts.map(s => [s.id, s]));
-    const rosterMap = new Map<string, string[]>();
-
-    for (const a of assignments) {
-      const shifts = rosterMap.get(a.volunteerName) || [];
-      shifts.push(a.shiftId);
-      rosterMap.set(a.volunteerName, shifts);
-    }
-
-    return volunteers.map(v => {
-      const assignedShifts = rosterMap.get(v.name) || [];
-      const totalPoints = assignedShifts.reduce((sum, sId) => {
-        const shift = shiftById.get(sId);
-        return sum + (shift?.points ?? 0);
-      }, 0);
-
-      const rankHits: { [rank: number]: number } = {};
-      for (const sId of assignedShifts) {
-        const rank = v.preferences.get(sId);
-        if (rank) {
-          rankHits[rank] = (rankHits[rank] || 0) + 1;
-        }
+    },
+    {
+      name: 'shift-sorting-hat',
+      version: 1,
+      storage: createJSONStorage(() => browserStorage, { replacer, reviver }),
+      partialize: state => ({
+        darkMode: state.darkMode,
+        step: state.step,
+        shifts: state.shifts,
+        volunteers: state.volunteers,
+        settings: state.settings,
+        parseWarnings: state.parseWarnings,
+        solverResult: state.solverResult,
+        resultStale: state.resultStale,
+        manualAssignments: state.manualAssignments,
+        locked: state.locked
+      }),
+      // A run cannot survive a reload, so land on the page it started from.
+      merge: (saved, current) => {
+        const merged = { ...current, ...(saved as Partial<AppState> | undefined) };
+        // Work saved by an earlier version lacks any setting added since.
+        merged.settings = { ...defaultSettings(), ...merged.settings };
+        if (merged.step === 'solving') merged.step = merged.shifts.length > 0 ? 'review' : 'upload';
+        return merged;
       }
-
-      return {
-        volunteer: v.name,
-        totalPoints,
-        preAssignedPoints: v.preAssignedPoints,
-        totalCommitment: totalPoints + v.preAssignedPoints,
-        numShifts: assignedShifts.length,
-        rankHits,
-        assignedShifts
-      };
-    });
-  }
-}));
+    }
+  )
+);

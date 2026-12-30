@@ -12,6 +12,10 @@ export default defineConfig({
   // with EBUSY and leaves the dev server serving stale modules.
   cacheDir: path.join(os.tmpdir(), 'shift-sorting-hat-vite'),
   build: {
-    target: 'esnext'
+    target: 'esnext',
+    // The site's security rules only allow fonts served as files.
+    assetsInlineLimit: file => (file.endsWith('.woff2') ? false : undefined),
+    // The Excel reader makes up most of the main file and is needed at once.
+    chunkSizeWarningLimit: 1000
   }
 })

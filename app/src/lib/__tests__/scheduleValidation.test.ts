@@ -52,7 +52,7 @@ describe('validateSchedule', () => {
     const issues = run([a('Ana', '1'), a('Cleo', '1'), a('Ben', '1'), a('Ben', '2'), a('Ana', '3')]);
     const over = issues.find(i => i.category === 'Overstaffed shift');
     expect(over?.severity).toBe('error');
-    expect(over?.message).toMatch(/3 people in 2/);
+    expect(over?.message).toMatch(/3 people for 2/);
   });
 
   it('catches somebody put on two shifts at once', () => {
@@ -143,7 +143,7 @@ describe('validateSchedule', () => {
         a('Ana', 'k1'), a('Ben', 'k1'), a('Cleo', 'k1')
       ]
     });
-    const missing = issues.find(i => i.category === 'Missing a full-camp block');
+    const missing = issues.find(i => i.category === 'Missing a shared block');
     expect(missing?.volunteer).toBe('Cleo');
   });
 

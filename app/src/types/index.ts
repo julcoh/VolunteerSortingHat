@@ -8,7 +8,12 @@ export interface Shift {
   endTime: Date;
   capacity: number;
   points: number;
-  jotformLabel?: string;
+  /** The wording a sign-up form used for this shift, when the file carries it. */
+  formLabel?: string;
+  /** True when `startTime` is a real calendar date rather than "Friday" or "Day 2". */
+  hasRealDate?: boolean;
+  /** Skills somebody must have to take this shift. Empty or missing = anyone. */
+  requires?: string[];
   /**
    * Full-camp block this shift belongs to, if any.
    *
@@ -22,7 +27,15 @@ export interface Shift {
 export interface Volunteer {
   name: string;
   preAssignedPoints: number;  // Points already assigned outside this optimizer (default: 0)
-  preferences: Map<string, number>;  // shiftId -> rank (1-5, lower is better)
+  preferences: Map<string, number>;  // shiftId -> rank (1 is best)
+  /** Shifts this person has said they cannot do. */
+  unavailable?: Set<string>;
+  /** Cannot work anything starting before this moment. */
+  arrives?: Date;
+  /** Cannot work anything ending after this moment. */
+  leaves?: Date;
+  /** What they are qualified for, matched against a shift's `requires`. */
+  skills?: string[];
 }
 
 /**
@@ -53,10 +66,12 @@ export interface Settings {
   maxShifts: number;      // Maximum number of shifts per volunteer
   forbidBackToBack: boolean;  // If true, back-to-back shifts are forbidden; if false, just penalized
 
+  /** Keep the number of shifts each person gets close to the typical number. */
+  evenShifts: boolean;
+
   // Advanced settings (shown in collapsible section)
   backToBackGap: number;  // Hours between shifts to consider them "back-to-back" (default: 2)
   guaranteeLevel: number; // Everyone gets at least one shift from their top N preferences (0 = no guarantee)
-  allowRelaxation: boolean; // If true, solver can relax constraints to fill all shifts; if false, fail instead
 
   // Auto-detected values (set by system, shown to user)
   detectedGuarantee: number;  // Best achievable guarantee level based on data
@@ -91,44 +106,40 @@ export interface InfeasibilityDiagnosis {
   issues: InfeasibilityIssue[];
 }
 
+/**
+ * Rules that had to give way because no schedule could staff every shift with
+ * them in force. Always shown to the user - these must never be silent.
+ */
+export interface AutoAdjustments {
+  /** Extra hours allowed above each person's maximum. */
+  maxOverIncrease?: number;
+  /** The guarantee actually delivered; 0 means none. */
+  guaranteeLoweredTo?: number;
+  /** Share of the minimum hours that was enforced: 0.5 is half, 0 is none. */
+  minHoursFactor?: number;
+  /** The shift cap that was enforced. */
+  maxShiftsRaisedTo?: number;
+}
+
 export interface SolverResult {
   status: 'optimal' | 'feasible' | 'infeasible' | 'error';
-  phase: 1 | 2;
   assignments: Assignment[];
+  /** Names this run of the sorter, so files made from it can be told from any other. */
+  runId?: string;
   message?: string;
 
-  // Minimum average satisfaction per shift achieved by the egalitarian phase
+  /** Fairness: the worst-off person averages at least this score per shift. */
   minAverageSatisfaction?: number;
 
-  // How much of phase 1's fairness survived into the final schedule.
-  // usedFloor < achievedFloor means filling every shift required giving up
-  // some of the fairness the first phase had found.
-  fairness?: {
-    achievedFloor: number;
-    usedFloor: number;
-  };
-
-  // The search ran out of time before it finished refining. The schedule is
-  // valid, just not necessarily the best one available.
+  /**
+   * The search ran out of time before it finished refining. The schedule is
+   * valid, just not necessarily the best one available.
+   */
   timeLimited?: boolean;
 
-  // Loosenings applied automatically to avoid failing outright. Always
-  // surfaced in the UI - these must never be silent.
-  autoAdjustments?: {
-    maxOverIncrease?: number;      // extra points allowed above the minimum
-    guaranteeLoweredTo?: number;   // guarantee level actually delivered
-  };
+  autoAdjustments?: AutoAdjustments;
 
-  // Relaxation info (only present if constraints were relaxed in Phase 2)
-  relaxation?: {
-    level: 'relaxed-points' | 'minimal';
-    minPointsMultiplier: number;  // 0.5 for relaxed-points, 0 for minimal
-    maxShiftsMultiplier: number;  // 1.5 for relaxed-points, 2.0 for minimal
-    originalMinPoints: number;    // The original target
-    originalMaxShifts: number;    // The original limit
-  };
-
-  // Infeasibility diagnosis (only present when status is 'infeasible')
+  // Only present when status is 'infeasible'
   infeasibilityDiagnosis?: InfeasibilityDiagnosis;
 }
 
@@ -155,17 +166,19 @@ export interface VolunteerRoster {
    * is the one to compare people by.
    */
   totalCommitment: number;
-  rankHits: number[];  // count of shifts at each rank 1-5
 }
 
-export interface AuditData {
-  volunteer: string;
-  totalPoints: number;
-  preAssignedPoints: number;
-  totalCommitment: number;
-  numShifts: number;
-  rankHits: { [rank: number]: number };
-  assignedShifts: string[];
+/** What a saved event file holds beyond the shifts and people. */
+export interface SavedWork {
+  settings: Partial<Settings>;
+  schedule: {
+    result: SolverResult;
+    manual: Assignment[] | null;
+    locked: Assignment[];
+    stale: boolean;
+    /** Compared with the data as opened, to notice changes made in Excel. */
+    check: string;
+  } | null;
 }
 
 // Input data parsed from files
@@ -175,6 +188,8 @@ export interface ParsedData {
   settings: Settings;
   errors: string[];
   warnings: string[];
+  /** Present when the file was saved from here. */
+  saved?: SavedWork;
 }
 
 // App state

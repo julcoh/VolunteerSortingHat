@@ -263,7 +263,7 @@ export async function runScenario(
         errorType: success ? undefined : solverResult.status,
         errorMessage: success ? undefined : solverResult.message,
         solveTimeMs,
-        usedRelaxedConstraints: solverResult.relaxation?.level,
+        usedRelaxedConstraints: solverResult.autoAdjustments ? JSON.stringify(solverResult.autoAdjustments) : undefined,
         numShifts: inputSummary.numShifts,
         numVolunteers: inputSummary.numVolunteers,
         totalCapacity: inputSummary.totalCapacity,
